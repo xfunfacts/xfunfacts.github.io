@@ -46,10 +46,13 @@
       .map(match => match.fact);
   }
 
-  function pick(data, scope, excluded, seen = new Set()) {
+  function scopedFacts(data, scope) {
     const topics = (scope || 'all').split(':').filter(topic => topic !== 'all');
-    const pool = data.facts.filter(fact => fact.id !== Number(excluded) &&
-      topics.every(topic => fact.topics.includes(topic)));
+    return data.facts.filter(fact => topics.every(topic => fact.topics.includes(topic)));
+  }
+
+  function pick(data, scope, excluded, seen = new Set()) {
+    const pool = scopedFacts(data, scope).filter(fact => fact.id !== Number(excluded));
     const fresh = pool.filter(fact => !seen.has(fact.id));
     const choices = fresh.length ? fresh : pool;
     return choices[Math.floor(Math.random() * choices.length)];
@@ -114,9 +117,7 @@
         'Every click picks a new fact from the whole collection.';
       if (count) note.append(count);
     }
-    const next = feature.querySelector('[data-ff-next]');
-    const fallback = pick(data, scope, fact.id);
-    if (next) next.href = fallback ? factUrl(fallback.slug) : '/random-fun-facts/';
+
   }
 
   function card(data, fact, ranked = false) {
@@ -140,5 +141,5 @@
     return link;
   }
 
-  window.FunFactsPages = { load, factUrl, search, pick, fillFeature, card };
+  window.FunFactsPages = { load, factUrl, search, scopedFacts, pick, fillFeature, card };
 }());

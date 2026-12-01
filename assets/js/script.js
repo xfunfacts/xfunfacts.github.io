@@ -271,50 +271,93 @@ $(function () {
     try { scope = (session && session.getItem(SCOPE_KEY)) || 'all'; } catch (e) { scope = 'all'; }
   }
 
-  function swapFeature($feature, scope, done) {
-    if ($feature.attr('aria-busy') === 'true') return;
+  var $feature = $('[data-ff-feature][data-ff-id]').first();
+  var chips = Array.from(document.querySelectorAll('.ff-chip[data-ff-inplace]'));
+  var selectedChip = chips.find(function (chip) { return chip.hasAttribute('aria-current'); });
+  var requestedScope = $feature.attr('data-ff-scope') || 'all';
+  var revision = 0;
+  var kidsList = document.querySelector('.ff-chip[data-ff-inplace="hub"]')
+    ? document.querySelector('section[aria-labelledby="ff-grid-title"]') : null;
+  var originalKidsList = kidsList && kidsList.cloneNode(true);
+
+  function filterKidsList(data, selection) {
+    if (!kidsList) return;
+    var replacement = originalKidsList.cloneNode(true);
+    if (selection.includes(':')) {
+      var topic = selection.split(':')[1];
+      var facts = pages.scopedFacts(data, selection);
+      replacement.querySelector('#ff-grid-title').textContent = data.topics[topic] + ' facts for kids';
+      replacement.querySelector('.ff-section__meta').textContent = facts.length + (facts.length === 1 ? ' fact' : ' facts');
+      replacement.querySelector('.ff-grid').replaceChildren(...facts.map(function (fact) {
+        return pages.card(data, fact);
+      }));
+      var pager = replacement.querySelector('.ff-pager');
+      if (pager) pager.remove();
+    }
+    kidsList.replaceWith(replacement);
+    kidsList = replacement;
+  }
+
+  function swapFeature(selection, updateUrl) {
+    var request = ++revision;
+    requestedScope = selection;
     $feature.attr('aria-busy', 'true');
     pages.load().then(function (data) {
-      var fact = pages.pick(data, scope, $feature.attr('data-ff-id'));
-      if (!fact) return;
-      pages.fillFeature($feature[0], data, fact, scope);
+      if (request !== revision) return;
+      var currentId = $feature.attr('data-ff-id');
+      var fact = pages.pick(data, selection, currentId);
+      // A filter with one article can already be showing that article.
+      if (!fact) fact = pages.scopedFacts(data, selection)[0];
+      if (!fact) {
+        showToast('There are no facts in this selection.');
+        return;
+      }
+      pages.fillFeature($feature[0], data, fact, selection);
+      var chip = chips.find(function (item) { return item.dataset.ffScope === selection; });
+      if (chip && chip !== selectedChip) {
+        if (selectedChip) selectedChip.removeAttribute('aria-current');
+        chip.setAttribute('aria-current', 'true');
+        selectedChip = chip;
+        filterKidsList(data, selection);
+      }
+      if (chip && updateUrl) {
+        var url = new URL(window.location.href);
+        var topic = new URL(chip.href).searchParams.get('topic');
+        if (topic) url.searchParams.set('topic', topic);
+        else url.searchParams.delete('topic');
+        window.history.replaceState(null, '', url);
+      }
+      saveScope(selection);
       renderSaved();
       renderHistory();
-      if (done) done($feature);
     }).catch(function () {
-      showToast("Couldn't load the fact index. Try again.");
+      if (request === revision) showToast("Couldn't load the fact index. Try again.");
     }).finally(function () {
-      $feature.removeAttr('aria-busy');
+      if (request === revision) {
+        requestedScope = $feature.attr('data-ff-scope') || 'all';
+        $feature.removeAttr('aria-busy');
+      }
     });
   }
 
-  // Pick an initial featured fact from this snapshot when the page opens.
-  var $firstFeature = $('[data-ff-feature][data-ff-id]').first();
-  if ($firstFeature.length) {
-    swapFeature($firstFeature, scope);
+  if ($feature.length) {
+    var topic = new URLSearchParams(window.location.search).get('topic');
+    var initial = topic && chips.find(function (chip) {
+      return new URL(chip.href).searchParams.get('topic') === topic;
+    });
+    swapFeature(initial ? initial.dataset.ffScope : requestedScope);
   }
 
   $(document).on('click', '[data-ff-shuffle]', function (event) {
-    var $feature = $(this).closest('[data-ff-feature]');
     if (!$feature.length) return;
     event.preventDefault();
-    swapFeature($feature, 'all', function ($updated) {
-      $updated.find('[data-ff-shuffle]').trigger('focus');
-    });
+    swapFeature(requestedScope, true);
   });
 
   $(document).on('click', '.ff-chip[data-ff-inplace]', function (event) {
-    var $chip = $(this);
-    var $feature = $('[data-ff-feature][data-ff-id]').first();
-    if (!$feature.length) return;
+    if (!$feature.length || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    if ($chip.attr('aria-current')) return;
-    var next = $chip.attr('data-ff-scope');
-    swapFeature($feature, next, function () {
-      $chip.closest('.ff-chips').find('.ff-chip').removeAttr('aria-current');
-      $chip.attr('aria-current', 'true');
-      saveScope(next);
-    });
+    if (this.dataset.ffScope !== requestedScope) swapFeature(this.dataset.ffScope, true);
   });
 
   $(document).on('click', '[data-ff-next]', function (event) {
