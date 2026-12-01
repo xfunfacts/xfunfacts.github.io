@@ -344,14 +344,14 @@ $(function () {
   }
 
   function renderSaved() {
-    var list = readList(local, SAVED_KEY) || [];
-    $('[data-ff-save]').each(function () { setSaved($(this), $.inArray(idOf(this), list) >= 0); });
+    var ids = new Set((readList(local, SAVED_KEY) || []).map(Number));
+    $('[data-ff-save]').each(function () { setSaved($(this), ids.has(idOf(this))); });
   }
 
   function storeSaved(id, on) {
     var list = readList(local, SAVED_KEY);
     if (list === null) return false;
-    list = list.filter(function (x) { return x !== id; });
+    list = list.filter(function (x) { return Number(x) !== id; });
     if (on) list.push(id);
     return writeList(local, SAVED_KEY, list);
   }
@@ -363,8 +363,92 @@ $(function () {
     var id = idOf(this);
     if (!id) return;
     var on = $b.attr('aria-pressed') !== 'true';
-    if (storeSaved(id, on)) setSaved($b, on);
+    if (storeSaved(id, on)) renderSaved();
     else showToast("This browser couldn't save the fact.");
+  });
+
+
+  // Resolve IDs from the existing ff_saved list with the current catalog.
+  var savedGrid = document.querySelector('[data-saved-grid]');
+  var savedStatus = document.querySelector('[data-saved-status]');
+  var savedEmpty = document.querySelector('[data-saved-empty]');
+  var savedMore = document.querySelector('[data-saved-more]');
+  var savedRetry = document.querySelector('[data-saved-retry]');
+  var savedLimit = 24, savedRevision = 0;
+
+  function renderSavedPage(focusIndex, focusCard) {
+    if (!savedGrid) return;
+    var revision = ++savedRevision;
+    var stored = readList(local, SAVED_KEY);
+    var ids = Array.from(new Set((stored || []).map(Number).reverse()));
+    savedMore.hidden = savedRetry.hidden = true;
+    savedEmpty.hidden = true;
+    if (!ids.length) {
+      savedGrid.replaceChildren();
+      savedStatus.textContent = stored === null
+        ? 'Allow browser storage to use Saved on this device.' : 'No saved facts yet.';
+      savedEmpty.hidden = stored === null;
+      if (typeof focusIndex === 'number' && !savedEmpty.hidden) savedEmpty.querySelector('a').focus();
+      return;
+    }
+    pages.load().then(function (data) {
+      if (revision !== savedRevision) return;
+      var byId = new Map(data.facts.map(function (fact) { return [fact.id, fact]; }));
+      var facts = ids.map(function (id) { return byId.get(id); }).filter(Boolean);
+      var fragment = document.createDocumentFragment();
+      facts.slice(0, savedLimit).forEach(function (fact) {
+        var item = document.createElement('div');
+        item.className = 'ff-saved-item';
+        var remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'ff-saved-remove';
+        remove.dataset.removeSaved = String(fact.id);
+        remove.setAttribute('aria-label', 'Remove ' + fact.title + ' from Saved');
+        remove.textContent = 'Remove';
+        item.append(pages.card(data, fact), remove);
+        fragment.append(item);
+      });
+      savedGrid.replaceChildren(fragment);
+      savedStatus.textContent = facts.length ? facts.length + (facts.length === 1 ? ' saved fact' : ' saved facts') :
+        'Your saved facts are no longer in the catalog.';
+      savedMore.hidden = facts.length <= savedLimit;
+      savedEmpty.hidden = !!facts.length;
+      markRead();
+      if (typeof focusIndex === 'number') {
+        var targets = savedGrid.querySelectorAll(focusCard ? 'a.ff-card' : '[data-remove-saved]');
+        var next = targets[Math.min(focusIndex, targets.length - 1)];
+        if (next) next.focus();
+        else if (!savedEmpty.hidden) savedEmpty.querySelector('a').focus();
+      }
+    }).catch(function () {
+      if (revision !== savedRevision) return;
+      savedGrid.replaceChildren();
+      savedStatus.textContent = "Couldn't load your saved facts.";
+      savedRetry.hidden = false;
+    });
+  }
+
+  if (savedGrid) {
+    savedGrid.addEventListener('click', function (event) {
+      var button = event.target.closest('[data-remove-saved]');
+      if (!button) return;
+      var index = Array.from(savedGrid.querySelectorAll('[data-remove-saved]')).indexOf(button);
+      if (storeSaved(Number(button.dataset.removeSaved), false)) renderSavedPage(index);
+      else showToast("This browser couldn't remove the fact.");
+    });
+    savedMore.addEventListener('click', function () {
+      var firstNew = savedGrid.children.length;
+      savedLimit += 24;
+      renderSavedPage(firstNew, true);
+    });
+    savedRetry.addEventListener('click', function () { renderSavedPage(); });
+    renderSavedPage();
+  }
+
+  function syncBookmarks() { renderSaved(); renderSavedPage(); }
+  window.addEventListener('pageshow', function (event) { if (event.persisted) syncBookmarks(); });
+  window.addEventListener('storage', function (event) {
+    if (event.key === SAVED_KEY || event.key === null) syncBookmarks();
   });
 
   // ── Share (FR-015): điện thoại có navigator.share → bảng chia sẻ; còn lại chép link, nhãn "Link copied!" 2 s; clipboard bị chặn → ô link ──
