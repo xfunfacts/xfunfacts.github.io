@@ -1,22 +1,38 @@
 .ff-learning {
-  margin-block: 1.5rem;
-  padding: clamp(1rem, 3vw, 2rem);
-  border: 1px solid var(--ff-border, #dedfe3);
-  border-radius: 1rem;
+  margin-block: clamp(1.25rem, 3vw, 2rem);
+  padding: clamp(1rem, 3.2vw, 2.5rem);
+  border: var(--border);
+  border-radius: var(--r-lg);
+  background: var(--ff-white);
+  box-shadow: var(--sh-sm);
 }
 .ff-learning h2 {
-  font-size: clamp(1.25rem, 2.4vw, 1.75rem);
-  line-height: 1.25;
-  margin-bottom: 1rem;
+  color: var(--ff-ink);
+  font-family: var(--font-display);
+  font-size: clamp(1.4rem, 2.6vw, 2.2rem);
+  font-weight: 800;
+  line-height: 1.18;
+  margin: 0 0 1rem;
+  text-wrap: balance;
 }
 .ff-learning p {
-  max-width: 76ch;
-  line-height: 1.65;
-  margin-bottom: 0.9rem;
+  color: var(--ff-body);
+  font-size: clamp(1rem, 1.5vw, 1.125rem);
+  line-height: 1.7;
+  margin: 0 0 1rem;
+  text-align: justify;
+  hyphens: auto;
 }
 .ff-learning > a {
   max-width: 100%;
   white-space: normal;
+}
+.ff-app-download {
+  margin-bottom: clamp(2rem, 4vw, 3rem);
+  background: var(--ff-yellow-soft);
+}
+.ff-app-download .ff-store-badges {
+  margin-inline-start: -0.45rem;
 }
 .ff-store-badges {
   display: flex;
