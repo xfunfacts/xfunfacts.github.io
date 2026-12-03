@@ -1,0 +1,45 @@
+.ff-learning {
+  margin-block: 1.5rem;
+  padding: clamp(1rem, 3vw, 2rem);
+  border: 1px solid var(--ff-border, #dedfe3);
+  border-radius: 1rem;
+}
+.ff-learning h2 {
+  font-size: clamp(1.25rem, 2.4vw, 1.75rem);
+  line-height: 1.25;
+  margin-bottom: 1rem;
+}
+.ff-learning p {
+  max-width: 76ch;
+  line-height: 1.65;
+  margin-bottom: 0.9rem;
+}
+.ff-learning > a {
+  max-width: 100%;
+  white-space: normal;
+}
+.ff-store-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.ff-store-badges a {
+  display: inline-flex;
+}
+.ff-store-badges img {
+  display: block;
+  width: auto;
+  height: 3.5rem;
+  max-width: 100%;
+  object-fit: contain;
+}
+.ff-store-badges img[src$="app-store.svg"] {
+  height: 2.55rem;
+}
+.ff-store-badges--compact img {
+  height: 2.9rem;
+}
+.ff-store-badges--compact img[src$="app-store.svg"] {
+  height: 2.1rem;
+}
