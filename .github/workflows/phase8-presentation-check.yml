@@ -1,0 +1,81 @@
+name: Verify detail presentation against production snapshot
+
+on:
+  push:
+    branches: [codex/phase8-presentation-check]
+
+permissions:
+  contents: write
+
+jobs:
+  verify-and-stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install lxml playwright
+      - run: python -m playwright install chromium
+      - name: Verify content and responsive image sizing
+        run: |
+          set -eu
+          cp .phase8-article-presentation.py "$RUNNER_TEMP/article.py"
+          git worktree add --detach "$RUNNER_TEMP/site" fcde6559d1b54c911a64a25c4b230be48e6bdd11
+          python "$RUNNER_TEMP/article.py" "$RUNNER_TEMP/site"
+          cd "$RUNNER_TEMP/site"
+          git diff --check
+          git diff --exit-code -- facts-index.json sitemap.xml
+          python - <<'PY'
+          from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+          import json
+          from threading import Thread
+          from urllib.parse import urlparse
+          from playwright.sync_api import sync_playwright
+          from lxml import html
+
+          class QuietHandler(SimpleHTTPRequestHandler):
+              def log_message(self, *args):
+                  pass
+
+          site = ThreadingHTTPServer(("127.0.0.1", 0), QuietHandler)
+          Thread(target=site.serve_forever, daemon=True).start()
+          origin = f"http://127.0.0.1:{site.server_port}"
+          entries = json.load(open("facts-index.json"))["facts"]
+          statue = next(row for row in entries if "statue-of-liberty-was-originally-brown" in row["slug"])
+          legacy = next(row for row in entries if not "/cms-production/" in row["image"])
+          with sync_playwright() as p:
+              browser = p.chromium.launch()
+              page = browser.new_page()
+              for entry, (width, height) in [(statue, (1448,1086)), (legacy, (800,450)), (legacy, (800,1000))]:
+                  path = "**" + urlparse(entry["image"]).path
+                  svg = f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}"><rect width="100%" height="100%" fill="green"/></svg>'
+                  page.route(path, lambda route: route.fulfill(status=200, content_type="image/svg+xml", body=svg))
+                  for viewport in (390,768,1440):
+                      page.set_viewport_size({"width":viewport,"height":900})
+                      page.goto(origin + "/" + entry["slug"] + "/", wait_until="domcontentloaded")
+                      image = page.locator(".ff-article__frame img")
+                      image.scroll_into_view_if_needed()
+                      page.wait_for_function("document.querySelector('.ff-article__frame img').naturalWidth > 0")
+                      result = image.evaluate("""img => {
+                        const r = img.getBoundingClientRect();
+                        return [r.width, r.height, img.naturalWidth, img.naturalHeight,
+                          getComputedStyle(img).objectFit, img.getAttribute('alt')];
+                      }""")
+                      assert abs(result[0]/result[1] - width/height) < 0.012 and result[2:4] == [width,height], result
+                      assert result[4] != "cover" and result[5] == entry["alt"], result
+                      assert page.locator("main article[data-ff-fact] figcaption").count() == 0
+                      print(entry["slug"], (width,height), viewport, tuple(round(x, 1) for x in result[:2]))
+                  page.unroute(path)
+              browser.close()
+          PY
+      - name: Stage the verified site commit
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/site"
+          git -c user.name='xFunFacts CI' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -am 'Preserve full detail images and remove public captions'
+          git push origin HEAD:refs/heads/codex/phase8-presentation-verified
+          git rev-parse HEAD
