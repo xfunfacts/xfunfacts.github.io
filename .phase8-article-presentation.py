@@ -12,7 +12,9 @@ STYLE = Path("vendor/legacy/css/style.css")
 FRAME = re.compile(r"(?m)^(\.ff-article__frame\s*\{)([^}]*)(\})")
 IMAGE = re.compile(r"(?m)^(\.ff-article__frame img\s*\{)([^}]*)(\})")
 FIGURE = re.compile(rb"""<figure\b[^>]*\bclass=["'][^"']*\bff-article__figure\b[^"']*["'][^>]*>.*?</figure\s*>""", re.I | re.S)
-CAPTION = re.compile(rb"<figcaption\b[^>]*>.*?</figcaption\s*>", re.I | re.S)
+CAPTION_TAG = rb"<figcaption\b[^>]*>.*?</figcaption\s*>"
+CAPTION = re.compile(rb"^[ \t]*(?:\r?\n[ \t]*)*" + CAPTION_TAG
+                     + rb"[ \t]*\r?\n(?:[ \t]*\r?\n)*|" + CAPTION_TAG, re.I | re.S | re.M)
 PARSER = html.HTMLParser(encoding="utf-8", no_network=True)
 
 
