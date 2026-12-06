@@ -313,8 +313,8 @@ button { font-family: inherit; cursor: pointer; }
 .ff-article > .ff-tags { margin-bottom: 18px; }
 .ff-article__title { margin: 0; font-family: var(--font-display); font-stretch: 120%; font-weight: 900; font-size: var(--fs-h1-fact); line-height: 1.02; letter-spacing: -.025em; color: var(--ff-ink); overflow-wrap: anywhere; }
 .ff-article__figure { margin: 30px 0 0; }
-.ff-article__frame { display: block; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--r-thumb); border: var(--border); background: var(--cat-bg, var(--ff-yellow-soft)); }
-.ff-article__frame img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ff-article__frame { display: block; overflow: hidden; border-radius: var(--r-thumb); border: var(--border); background: var(--cat-bg, var(--ff-yellow-soft)); }
+.ff-article__frame img { display: block; width: 100%; height: auto; }
 .ff-article__caption { margin-top: 10px; font-size: 14px; font-weight: 600; color: var(--ff-muted); }
 .ff-callout { position: relative; margin: 34px 0 0; padding: 26px 24px 22px; border-radius: var(--r-img); background: var(--ff-yellow-soft); border: var(--border); }
 .ff-callout--dyk { background: var(--ff-blue-tint); }
