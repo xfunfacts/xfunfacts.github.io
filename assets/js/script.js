@@ -313,6 +313,7 @@ $(function () {
         return;
       }
       pages.fillFeature($feature[0], data, fact, selection);
+      if (String(fact.id) !== currentId) $feature.find('.ff-share-url').remove();
       var chip = chips.find(function (item) { return item.dataset.ffScope === selection; });
       if (chip && chip !== selectedChip) {
         if (selectedChip) selectedChip.removeAttribute('aria-current');
@@ -494,33 +495,41 @@ $(function () {
     if (event.key === SAVED_KEY || event.key === null) syncBookmarks();
   });
 
-  // ── Share (FR-015): điện thoại có navigator.share → bảng chia sẻ; còn lại chép link, nhãn "Link copied!" 2 s; clipboard bị chặn → ô link ──
-  $(document).on('click', '[data-ff-share]', function () {
-    var $btn = $(this);
-    var $item = $btn.closest('[data-ff-slug]');
-    var url = $item.length
-      ? window.location.origin + pages.factUrl($item.attr('data-ff-slug'))
-      : window.location.href.split('#')[0];
-    var title = $item.find('.ff-feature__title, .ff-article__title').first().text() || document.title;
+  // Both actions use the fact selected at the time of the click.
+  $('[data-ff-share]').each(function () {
+    $('<button type="button" class="ff-btn ff-btn--tint" data-ff-copy aria-label="Copy fact link">' +
+      '<i class="ph-fill ph-link" aria-hidden="true"></i><span>Copy</span></button>').insertBefore(this);
+    $(this).attr('aria-label', 'Share fact title and link');
+  });
 
-    if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches && navigator.share) {
-      navigator.share({ title: title, url: url }).catch(function () { });
-      return;
+  $(document).on('click', '[data-ff-copy], [data-ff-share]', function () {
+    var $button = $(this);
+    var $fact = $button.closest('[data-ff-slug]');
+    var slug = $fact.attr('data-ff-slug');
+    if (!slug) return;
+
+    var url = window.location.origin + pages.factUrl(slug);
+    var sharing = $button.is('[data-ff-share]');
+    var title = $fact.find('.ff-feature__title, .ff-article__title').first().text().trim();
+    var text = sharing ? title + '\n' + url : url;
+    var $actions = $button.parent();
+    $actions.find('.ff-share-url').remove();
+
+    function showTextBox() {
+      if ($fact.attr('data-ff-slug') !== slug) return;
+      $actions.find('.ff-share-url').remove();
+      var $box = $('<textarea class="ff-share-url" rows="2" readonly></textarea>')
+        .attr('aria-label', sharing ? 'Fact title and link to copy' : 'Fact link to copy')
+        .val(text).appendTo($actions).trigger('focus');
+      $box[0].select();
     }
-    function copied() {
-      var $label = $btn.find('span').first().text('Link copied!');
-      clearTimeout($btn.data('ffTimer'));
-      $btn.data('ffTimer', setTimeout(function () { $label.text('Share'); }, 2000));
-    }
-    function showUrlBox() {
-      var $box = $btn.parent().find('.ff-share-url');
-      if (!$box.length) $box = $('<input type="text" class="ff-share-url" readonly aria-label="Link to share">').appendTo($btn.parent());
-      $box.val(url).trigger('focus').trigger('select');
-    }
+
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(url).then(copied, showUrlBox);
+      navigator.clipboard.writeText(text).then(function () {
+        showToast(sharing ? 'Title and link copied!' : 'Link copied!');
+      }, showTextBox);
     } else {
-      showUrlBox();
+      showTextBox();
     }
   });
 
