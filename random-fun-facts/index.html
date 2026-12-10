@@ -12,7 +12,20 @@
     
         
     
-    <link rel="stylesheet" href="/vendor/legacy/css/vendor/bootstrap.min.css">
+    <script>
+  // Load just the index required by this route. Leave the static photo
+  // available for browsers without scripts or if the preview fails.
+  (function () {
+    var preload = document.createElement('link');
+    preload.rel = 'preload';
+    preload.as = 'fetch';
+    preload.crossOrigin = 'anonymous';
+    preload.href = new URLSearchParams(location.search).get('topic') ? '/facts-index.json' : '/sitemap.xml';
+    document.head.appendChild(preload);
+    document.documentElement.classList.add('ff-picking');
+    setTimeout(function () { document.documentElement.classList.remove('ff-picking'); }, 4000);
+  })();
+</script><link rel="stylesheet" href="/vendor/legacy/css/vendor/bootstrap.min.css">
     <link rel="stylesheet" href="/vendor/legacy/css/vendor/phosphor-fill.css">
     <link rel="stylesheet" href="/vendor/legacy/css/vendor/phosphor-duotone.css">
     <link rel="stylesheet" href="/vendor/legacy/css/style.css">
@@ -108,7 +121,7 @@
         </div>
         <p class="ff-feature__note"><i class="ph-fill ph-fire" aria-hidden="true"></i><span>Every click picks a new fact from the whole collection.<span data-ff-count="" hidden=""> You’ve discovered <strong data-ff-count-n="">0</strong> today.</span></span></p>
     </div>
-    <a class="ff-feature__media" href="/adult-cats-can-be-lactose-intolerant-xfunfacts-pyeq/" tabindex="-1" aria-hidden="true"><img src="https://pub-82afb490cd114e2db1c2a5d223b8eab8.r2.dev/images/f064b487cca135d48a638bb0f16dec3e602bd84b3343efb42a23ac04354fb8c5/adult-cats-can-be-lactose-intolerant-xfunfacts-pyeq.jpg" alt="" width="800" height="450" decoding="async"></a>
+    <a class="ff-feature__media" href="/adult-cats-can-be-lactose-intolerant-xfunfacts-pyeq/" tabindex="-1" aria-hidden="true"><img loading="lazy" src="https://pub-82afb490cd114e2db1c2a5d223b8eab8.r2.dev/images/f064b487cca135d48a638bb0f16dec3e602bd84b3343efb42a23ac04354fb8c5/adult-cats-can-be-lactose-intolerant-xfunfacts-pyeq.jpg" alt="" width="800" height="450" decoding="async"></a>
     <p class="ff-sticker ff-feature__sticker"><i class="ph-fill ph-dice-five" aria-hidden="true"></i>Surprise!</p>
 </section>
 <section class="ff-section" aria-labelledby="ff-discoveries-title" data-ff-discoveries="" hidden=""><h2 id="ff-discoveries-title" class="ff-section__title">Your discoveries today</h2><div class="ff-grid ff-grid--sm" data-ff-discoveries-grid=""></div></section>

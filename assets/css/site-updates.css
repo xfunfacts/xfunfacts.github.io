@@ -59,3 +59,26 @@
 .ff-store-badges--compact img[src$="app-store.svg"] {
   height: 2.1rem;
 }
+
+/* Keep layout space for every thumbnail. Use native lazy loading with
+   rendering containment, never delay article or featured images. */
+.ff-card__media { content-visibility: auto; }
+@supports (animation-timeline: view(block -400px)) and (animation-range: entry 0% entry 1%) and (content-visibility: hidden) {
+  /* No motion. Release the image ~400px before the frame enters the screen.
+     Keep it visible once the frame has passed above the viewport. */
+  @keyframes ff-nearby {
+    from { content-visibility: hidden; }
+    to { content-visibility: visible; }
+  }
+  @media screen {
+    .ff-card__media {
+      animation: ff-nearby linear both;
+      animation-timeline: view(block -400px);
+      animation-range: entry 0% entry 1%;
+    }
+  }
+}
+@media print { .ff-card__media { content-visibility: visible; } }
+
+/* The HTML fallback remains intact when scripts are unavailable. */
+.ff-picking .ff-feature__media img[loading="lazy"] { display: none; }

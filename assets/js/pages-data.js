@@ -5,6 +5,14 @@
   const slugPattern = /^[a-z0-9][a-z0-9_-]*$/;
   const normalize = text => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().trim();
   let loading;
+  const normalizedTitles = new WeakMap();
+  const pools = new WeakMap();
+  const idMaps = new WeakMap();
+
+  function byId(data) {
+    if (!idMaps.has(data)) idMaps.set(data, new Map(data.facts.map(fact => [fact.id, fact])));
+    return idMaps.get(data);
+  }
 
   function load() {
     if (!loading) {
@@ -15,9 +23,7 @@
         if (!data.topics || !Array.isArray(data.facts)) throw new Error('Invalid fact index');
         return {
           topics: data.topics,
-          facts: data.facts.filter(fact => slugPattern.test(fact.slug)).map(fact => ({
-            ...fact, searchTitle: normalize(fact.title)
-          }))
+          facts: data.facts.filter(fact => slugPattern.test(fact.slug))
         };
       }).catch(error => {
         loading = null;
@@ -25,6 +31,93 @@
       });
     }
     return loading;
+  }
+
+  // The CMS validates that sitemap.xml contains exactly the published articles.
+  // Read its URLs for unfiltered navigation. Topic intersections, search and
+  // bookmarks still use the authoritative catalog, shared once per document.
+  const hasSitemap = !document.querySelector('meta[name="robots"][content*="noarchive"]');
+  let links;
+  function quickFetch(path) {
+    // A stalled preview is recoverable through the regular catalog.
+    return fetch(path, {redirect: 'error', signal: window.AbortSignal?.timeout?.(6000)});
+  }
+  function articleLinks() {
+    if (!links) {
+      links = quickFetch('/sitemap.xml').then(response => {
+        if (!response.ok) throw new Error('Sitemap unavailable');
+        return response.text();
+      }).then(text => {
+        const xml = new DOMParser().parseFromString(text, 'application/xml');
+        const prefix = 'https://xfunfacts.github.io/';
+        const slugs = [];
+        for (const loc of xml.querySelectorAll('url > loc')) {
+          const href = loc.textContent.trim();
+          if (!href.startsWith(prefix) || !href.endsWith('/')) continue;
+          const slug = href.slice(prefix.length, -1);
+          if (slugPattern.test(slug)) slugs.push(slug);
+        }
+        if (slugs.length < 2 || xml.querySelector('parsererror')) throw new Error('Invalid sitemap');
+        return slugs;
+      }).catch(error => {
+        links = null;
+        throw error;
+      });
+    }
+    return links;
+  }
+
+  function warm(scope) {
+    return hasSitemap && scope === 'all' && !loading ? articleLinks() : load();
+  }
+
+  async function randomSlug(exclude, history) {
+    const slugs = await articleLinks();
+    const pool = slugs.filter(slug => slug !== exclude);
+    const seen = new Set(history.map(item => item.s));
+    const unread = seen.size ? pool.filter(slug => !seen.has(slug)) : pool;
+    const choices = unread.length ? unread : pool;
+    return choices[Math.floor(Math.random() * choices.length)];
+  }
+
+  async function nextSlug(scope, id, slug, history) {
+    if (hasSitemap && scope === 'all' && !loading && history.every(item => item.s)) {
+      try { return await randomSlug(slug, history); } catch { /* use catalog */ }
+    }
+    const fact = pick(await load(), scope, id, new Set(history.map(item => item.i)));
+    return fact && fact.slug;
+  }
+
+  async function preview(slug) {
+    const response = await quickFetch(factUrl(slug));
+    if (!response.ok) throw new Error('Article unavailable');
+    // Parse in an inert template. Never insert article markup or execute
+    // its scripts. Only copy validated strings through the usual renderer.
+    const template = document.createElement('template');
+    template.innerHTML = await response.text();
+    const root = template.content;
+    const row = root.querySelector('article[data-ff-fact]').dataset;
+    const topics = Object.create(null);
+    for (const chip of document.querySelectorAll('[data-ff-inplace="random"], .ff-topic-chip')) {
+      const key = chip.dataset.ffScope || chip.pathname.slice(1, -1);
+      if (key !== 'all' && slugPattern.test(key)) topics[key] = chip.textContent.trim();
+    }
+    const tags = row.ffCats.split(',').filter(Boolean);
+    const summary = root.querySelector('meta[name="description"]').content;
+    const id = Number(row.ffId);
+    if (!Number.isSafeInteger(id) || !id || slug !== row.ffSlug || !row.ffTitle || !summary
+        || !tags.length || !tags.every(tag => topics[tag]) || !/^https?:\/\//i.test(row.ffThumb)) {
+      throw new Error('Incomplete article preview');
+    }
+    return {topics, facts: [{id, slug, topics: tags, theme: tags[0], title: row.ffTitle,
+      summary, image: row.ffThumb}]};
+  }
+
+  async function featureData(scope, current) {
+    if (hasSitemap && scope === 'all' && !loading) {
+      try { return await preview(await randomSlug(current, [])); } catch { /* use catalog */ }
+    }
+    return load();
   }
 
   function factUrl(slug) {
@@ -35,26 +128,41 @@
     const term = normalize(query);
     if (!term) return [];
     const words = term.split(/\s+/);
-    const score = fact => {
-      if (fact.searchTitle.startsWith(term)) return 0;
-      if (fact.searchTitle.includes(term)) return 1;
-      return words.every(word => fact.searchTitle.includes(word)) ? 2 : -1;
-    };
-    return data.facts.map(fact => ({ fact, rank: score(fact) }))
-      .filter(match => match.rank >= 0)
-      .sort((a, b) => a.rank - b.rank || a.fact.title.localeCompare(b.fact.title))
-      .map(match => match.fact);
+    // Do not copy or normalize the whole catalog for shuffle, Next or Saved.
+    const ranks = [[], [], []];
+    for (const fact of data.facts) {
+      if (!normalizedTitles.has(fact)) normalizedTitles.set(fact, normalize(fact.title));
+      const title = normalizedTitles.get(fact);
+      if (title.startsWith(term)) ranks[0].push(fact);
+      else if (title.includes(term)) ranks[1].push(fact);
+      else if (words.every(word => title.includes(word))) ranks[2].push(fact);
+    }
+    for (const rank of ranks) rank.sort((a, b) => a.title.localeCompare(b.title));
+    return ranks.flat();
   }
 
   function scopedFacts(data, scope) {
-    const topics = (scope || 'all').split(':').filter(topic => topic !== 'all');
-    return data.facts.filter(fact => topics.every(topic => fact.topics.includes(topic)));
+    if (!scope || scope === 'all') return data.facts;
+    if (!pools.has(data)) pools.set(data, new Map());
+    const index = pools.get(data);
+    if (!index.has(scope)) {
+      const topics = scope.split(':').filter(topic => topic !== 'all');
+      index.set(scope, data.facts.filter(fact => topics.every(topic => fact.topics.includes(topic))));
+    }
+    return index.get(scope);
   }
 
-  function pick(data, scope, excluded, seen = new Set()) {
-    const pool = scopedFacts(data, scope).filter(fact => fact.id !== Number(excluded));
-    const fresh = pool.filter(fact => !seen.has(fact.id));
-    const choices = fresh.length ? fresh : pool;
+  function pick(data, scope, excluded, seen) {
+    const pool = scopedFacts(data, scope);
+    const id = Number(excluded);
+    if (!pool.length) return;
+    // Uniform selection without allocating filtered lists on each shuffle.
+    const index = Math.floor(Math.random() * pool.length);
+    const candidate = pool[index];
+    if (candidate.id !== id && !seen?.has(candidate.id)) return candidate;
+    const available = pool.filter(fact => fact.id !== id);
+    const unread = seen?.size ? available.filter(fact => !seen.has(fact.id)) : [];
+    const choices = unread.length ? unread : available;
     return choices[Math.floor(Math.random() * choices.length)];
   }
 
@@ -108,7 +216,11 @@
     const tags = feature.querySelector('.ff-tags');
     if (tags) tags.replaceChildren(...tagList(data, fact, false).childNodes);
     const img = feature.querySelector('.ff-feature__media img');
-    if (img) setImage(img, fact, true);
+    if (img) {
+      img.fetchPriority = 'high';
+      setImage(img, fact, true);
+      img.loading = 'eager';
+    }
     const note = feature.querySelector('.ff-feature__note > span');
     if (note) {
       const count = note.querySelector('[data-ff-count]');
@@ -129,6 +241,7 @@
     image.width = 800;
     image.height = 450;
     image.loading = 'lazy';
+    image.fetchPriority = 'low';
     image.decoding = 'async';
     setImage(image, fact, false);
     media.append(image);
@@ -141,5 +254,5 @@
     return link;
   }
 
-  window.FunFactsPages = { load, factUrl, search, scopedFacts, pick, fillFeature, card };
+  window.FunFactsPages = { load, warm, nextSlug, featureData, byId, factUrl, search, scopedFacts, pick, fillFeature, card };
 }());

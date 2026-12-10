@@ -124,7 +124,7 @@ $(function () {
 
   // Mọi truy cập bộ nhớ bọc try/catch — chế độ riêng tư / bị chặn → null
   function storage(name) {
-    try { var s = window[name]; s.getItem(HISTORY_KEY); return s; } catch (e) { return null; }
+    try { return window[name]; } catch (e) { return null; }
   }
   var local = storage('localStorage');
   var session = storage('sessionStorage');
@@ -134,7 +134,7 @@ $(function () {
     try {
       var v = JSON.parse(store.getItem(key) || '[]');
       return $.isArray(v) ? v : [];
-    } catch (e) { return []; }
+    } catch (e) { return e instanceof SyntaxError ? [] : null; }
   }
 
   function writeList(store, key, list) {
@@ -178,7 +178,8 @@ $(function () {
   // Record the current fact in this browser's reading history.
   var $fact = $('[data-ff-fact]').first();
   var factId = $fact.length ? (parseInt($fact.attr('data-ff-id'), 10) || 0) : 0;
-  var viewed = readHistory();
+  var viewed = factId || document.querySelector('[data-ff-count], [data-ff-card], [data-ff-discoveries], [data-saved-grid], [data-ff-search-results]')
+    ? readHistory() : null;
 
   if (factId) {
     var now = Date.now();
@@ -223,7 +224,7 @@ $(function () {
       .find('.ff-streak__fill').css('width', Math.min(100, n / DAILY_GOAL * 100) + '%');
 
     var $recent = $('[data-ff-recent]').empty();
-    $.each(recent(RECENT_MAX * 4, false).filter(function (h) { return h.s && h.n; }).slice(0, RECENT_MAX), function (_, h) {
+    if ($recent.length) $.each(recent(RECENT_MAX * 4, false).filter(function (h) { return h.s && h.n; }).slice(0, RECENT_MAX), function (_, h) {
       var $a = $('<a class="ff-mini"></a>').attr('href', pages.factUrl(h.s));
       $a.append(factImg(h, '', 56, 42));
       $('<span class="ff-mini__text"></span>')
@@ -278,12 +279,14 @@ $(function () {
   var revision = 0;
   var kidsList = document.querySelector('.ff-chip[data-ff-inplace="hub"]')
     ? document.querySelector('section[aria-labelledby="ff-grid-title"]') : null;
-  var originalKidsList = kidsList && kidsList.cloneNode(true);
+  var originalKidsList;
 
   function filterKidsList(data, selection) {
     if (!kidsList) return;
-    var replacement = originalKidsList.cloneNode(true);
+    if (!originalKidsList) originalKidsList = kidsList;
+    var replacement = originalKidsList;
     if (selection.includes(':')) {
+      replacement = originalKidsList.cloneNode(true);
       var topic = selection.split(':')[1];
       var facts = pages.scopedFacts(data, selection);
       replacement.querySelector('#ff-grid-title').textContent = data.topics[topic] + ' facts for kids';
@@ -302,7 +305,8 @@ $(function () {
     var request = ++revision;
     requestedScope = selection;
     $feature.attr('aria-busy', 'true');
-    pages.load().then(function (data) {
+    var source = pages.featureData ? pages.featureData(selection, $feature.attr('data-ff-slug')) : pages.load();
+    source.then(function (data) {
       if (request !== revision) return;
       var currentId = $feature.attr('data-ff-id');
       var fact = pages.pick(data, selection, currentId);
@@ -329,14 +333,16 @@ $(function () {
         window.history.replaceState(null, '', url);
       }
       saveScope(selection);
+      // Counters and reading history are unchanged when a preview changes.
       renderSaved();
-      renderHistory();
+      if (kidsList) markRead();
     }).catch(function () {
       if (request === revision) showToast("Couldn't load the fact index. Try again.");
     }).finally(function () {
       if (request === revision) {
         requestedScope = $feature.attr('data-ff-scope') || 'all';
         $feature.removeAttr('aria-busy');
+        document.documentElement.classList.remove('ff-picking');
       }
     });
   }
@@ -346,7 +352,14 @@ $(function () {
     var initial = topic && chips.find(function (chip) {
       return new URL(chip.href).searchParams.get('topic') === topic;
     });
-    swapFeature(initial ? initial.dataset.ffScope : requestedScope);
+    // The generated card already matches the catalog. Only the dedicated
+    // Random route and explicit filter deep links need an initial draw.
+    if (initial || document.querySelector('[data-ff-inplace="random"]')) {
+      swapFeature(initial ? initial.dataset.ffScope : requestedScope);
+    } else {
+      $feature.attr('data-ff-scope', requestedScope);
+      saveScope(requestedScope);
+    }
   }
 
   $(document).on('click', '[data-ff-shuffle]', function (event) {
@@ -361,6 +374,33 @@ $(function () {
     if (this.dataset.ffScope !== requestedScope) swapFeature(this.dataset.ffScope, true);
   });
 
+  // Warm the shared request on intent. A cold visit to an article, home
+  // or topic page never needs to download a catalog just to display HTML.
+  var connection = navigator.connection;
+  if (!(connection && (connection.saveData || /2g/.test(connection.effectiveType)))) {
+    var intent = '[data-ff-shuffle], [data-ff-next], [data-ff-inplace], .ff-popular__more';
+    var warmTimer;
+    function warmCatalog(node) {
+      var target = node.hasAttribute('data-ff-next') ? scope :
+        node.hasAttribute('data-ff-shuffle') ? requestedScope : node.dataset.ffScope;
+      (pages.warm ? pages.warm(target) : pages.load()).catch(function () {});
+    }
+    $(document).on('pointerdown focusin', intent, function () { warmCatalog(this); });
+    $(document).on('pointerenter', intent, function (event) {
+      if (event.originalEvent.pointerType === 'mouse') warmTimer = setTimeout(warmCatalog, 100, this);
+    }).on('pointerleave', intent, function () { clearTimeout(warmTimer); });
+    // Start on approach when the reader scrolls to the Next button.
+    var nextLink = document.querySelector('[data-ff-next]');
+    if (nextLink && 'IntersectionObserver' in window) {
+      var nextObserver = new IntersectionObserver(function (entries) {
+        if (!entries.some(function (entry) { return entry.isIntersecting; })) return;
+        nextObserver.disconnect();
+        warmCatalog(nextLink);
+      });
+      nextObserver.observe(nextLink);
+    }
+  }
+
   $(document).on('click', '[data-ff-next]', function (event) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
@@ -368,10 +408,14 @@ $(function () {
     if ($link.attr('aria-busy') === 'true') return;
     $link.attr('aria-busy', 'true');
     var id = idOf(this);
-    var seen = new Set((readHistory() || []).map(function (fact) { return fact.i; }));
-    pages.load().then(function (data) {
-      var fact = pages.pick(data, scope, id, seen);
-      if (fact) window.location.href = pages.factUrl(fact.slug);
+    var history = readHistory() || [];
+    var slug = $fact.attr('data-ff-slug');
+    var next = pages.nextSlug ? pages.nextSlug(scope, id, slug, history) :
+      pages.load().then(function (data) {
+        return pages.pick(data, scope, id, new Set(history.map(function (f) { return f.i; })))?.slug;
+      });
+    next.then(function (target) {
+      if (target) window.location.href = pages.factUrl(target);
       else showToast('There are no other facts in this selection.');
     }).catch(function () {
       window.location.href = $link.attr('href');
@@ -437,7 +481,7 @@ $(function () {
     }
     pages.load().then(function (data) {
       if (revision !== savedRevision) return;
-      var byId = new Map(data.facts.map(function (fact) { return [fact.id, fact]; }));
+      var byId = pages.byId ? pages.byId(data) : new Map(data.facts.map(function (fact) { return [fact.id, fact]; }));
       var facts = ids.map(function (id) { return byId.get(id); }).filter(Boolean);
       var fragment = document.createDocumentFragment();
       facts.slice(0, savedLimit).forEach(function (fact) {
@@ -607,76 +651,4 @@ $(function () {
       });
     }
   }
-
-  // ── LQIP: Low Quality Image Placeholder + IntersectionObserver ───────────
-  // Anh trong noi dung bai dung src=SVG placeholder + data-src=URL that
-  // IntersectionObserver swap khi gan viewport -> blur reveal khi load xong
-
-  function revealImg(img, wrap) {
-    img.classList.remove('img-lazy');
-    img.classList.add('img-loaded');
-    if (wrap) wrap.classList.remove('is-loading');
-  }
-
-  // Observer: khi img cach viewport 200px -> bat dau load
-  var lazyObserver = null;
-  if ('IntersectionObserver' in window) {
-    lazyObserver = new IntersectionObserver(function (entries) {
-      entries.forEach(function (entry) {
-        if (!entry.isIntersecting) return;
-        var img = entry.target;
-        var realSrc = img.getAttribute('data-src');
-        if (realSrc) {
-          var wrap = img.closest('.pfp-img-wrap, .img-container');
-          if (wrap) wrap.classList.add('is-loading');
-          img.addEventListener('load', function () { revealImg(img, wrap); }, { once: true });
-          img.addEventListener('error', function () {
-            img.classList.remove('img-lazy');
-            if (wrap) wrap.classList.remove('is-loading');
-          }, { once: true });
-          img.src = realSrc;
-          img.removeAttribute('data-src');
-        }
-        lazyObserver.unobserve(img);
-      });
-    }, { rootMargin: '200px 0px' }); // Pre-load 200px truoc khi vao viewport
-  }
-
-  function initLazyBlur() {
-    document.querySelectorAll('img.img-lazy').forEach(function (img) {
-      var dataSrc = img.getAttribute('data-src');
-
-      if (dataSrc && lazyObserver) {
-        // LQIP: co data-src -> observe de lazy load
-        lazyObserver.observe(img);
-      } else if (dataSrc && !lazyObserver) {
-        // Fallback: khong co IntersectionObserver -> load ngay
-        var wrap = img.closest('.pfp-img-wrap, .img-container');
-        if (wrap) wrap.classList.add('is-loading');
-        img.addEventListener('load', function () { revealImg(img, wrap); }, { once: true });
-        img.addEventListener('error', function () {
-          img.classList.remove('img-lazy');
-          if (wrap) wrap.classList.remove('is-loading');
-        }, { once: true });
-        img.src = dataSrc;
-        img.removeAttribute('data-src');
-      } else {
-        // Khong co data-src -> blur reveal binh thuong
-        var wrap = img.closest('.pfp-img-wrap, .img-container');
-        if (wrap) wrap.classList.add('is-loading');
-        if (img.complete && img.naturalWidth > 0) {
-          revealImg(img, wrap);
-        } else {
-          img.addEventListener('load',  function () { revealImg(img, wrap); }, { once: true });
-          img.addEventListener('error', function () {
-            img.classList.remove('img-lazy');
-            if (wrap) wrap.classList.remove('is-loading');
-          }, { once: true });
-        }
-      }
-    });
-  }
-  window.initLazyBlur = initLazyBlur;
-  initLazyBlur();
-
 });
