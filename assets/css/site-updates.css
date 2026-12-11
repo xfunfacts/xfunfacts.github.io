@@ -101,6 +101,7 @@
 }
 .ff-feature[data-ff-feature] [data-ff-shuffle] {
   position: absolute;
+  background-color: var(--ff-yellow);
   inset-block-start: 8px;
   inset-inline-end: 0;
   width: var(--shuffle-width);
