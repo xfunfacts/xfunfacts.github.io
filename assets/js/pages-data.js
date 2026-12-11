@@ -89,6 +89,12 @@
     return indexes.get(name);
   }
 
+  // WebKit can fetch link preloads twice. Start one shared promise before
+  // the remaining deferred scripts, only on the dedicated Random page.
+  if (fast && document.querySelector('[data-ff-inplace="random"]')) {
+    index('ids').catch(() => {}); // featureData handles the catalog fallback.
+  }
+
   async function details(data, id) {
     const bucket = id % 128, hash = data.parts[bucket];
     if (!/^[0-9a-f]{16}$/.test(hash)) throw new Error('Bad preview version');
