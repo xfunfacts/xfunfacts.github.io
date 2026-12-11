@@ -41,11 +41,11 @@
   const connection = navigator.connection;
   const economical = connection && (connection.saveData || /2g/.test(connection.effectiveType));
 
-  async function get(path, ms = 4500) {
+  async function get(path, cache = 'default') {
     const control = new AbortController();
-    const timer = setTimeout(() => control.abort(), ms);
+    const timer = setTimeout(() => control.abort(), 4500);
     try {
-      const response = await fetch(path, {redirect: 'error', signal: control.signal});
+      const response = await fetch(path, {cache, redirect: 'error', signal: control.signal});
       if (!response.ok) throw new Error('Unavailable website data');
       return await response.arrayBuffer();
     } finally { clearTimeout(timer); }
@@ -101,7 +101,10 @@
     const file = bucket.toString(16).padStart(2, '0');
     if (!parts.has(bucket)) {
       if (parts.size >= 16) parts.delete(parts.keys().next().value);
-      parts.set(bucket, get('/assets/fast/p/' + file + '.json?v=' + hash).then(async bytes => {
+      // Reuse even an older HTTP cache entry only for a versioned bucket.
+      // Always check the bytes against the current index before rendering.
+      const policy = window.crypto?.subtle ? 'force-cache' : 'default';
+      parts.set(bucket, get('/assets/fast/p/' + file + '.json?v=' + hash, policy).then(async bytes => {
         if (window.crypto?.subtle) {
           const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
           const actual = Array.from(digest.slice(0, 8), n => n.toString(16).padStart(2, '0')).join('');
@@ -223,21 +226,33 @@
     return digest ? origin + 'web/v1/' + digest + '/' + (kind === 'card' ? 512 : 1024) + '.webp' : '';
   }
   function original(img) {
+    img.removeAttribute('data-ff-hot');
     img.removeAttribute('srcset');
     img.removeAttribute('data-ff-webp');
   }
   function adaptImage(img, kind, src = img.getAttribute('src')) {
+    img.removeAttribute('data-ff-hot');
     const candidate = webp(src, kind);
     if (!candidate) { original(img); return; }
     img.dataset.ffWebp = '1';
     img.srcset = candidate + ' 1x';
   }
+  // Only the static landing-page images have site-local copies. Recover
+  // from a missing or corrupt copy via its R2 WebP, then the original JPEG.
+  function recoverImage(img) {
+    if (img.dataset.ffHot === '1') {
+      const kind = img.closest('.ff-feature__media') ? 'feature' : 'card';
+      adaptImage(img, kind);
+    } else {
+      original(img);
+    }
+  }
   document.addEventListener('error', event => {
     const img = event.target;
-    if (img?.tagName === 'IMG' && img.dataset.ffWebp === '1') original(img);
+    if (img?.tagName === 'IMG' && img.dataset.ffWebp === '1') recoverImage(img);
   }, true);
   for (const img of document.querySelectorAll('img[data-ff-webp="1"]')) {
-    if (img.complete && !img.naturalWidth) original(img);
+    if (img.complete && !img.naturalWidth) recoverImage(img);
   }
   // The HTML selects static thumbnails before native lazy loading begins.
   // Never replace a JPEG that the browser has already started fetching.

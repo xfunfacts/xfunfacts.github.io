@@ -418,6 +418,7 @@ $(function () {
   // Warm the shared request on intent. A cold visit to an article, home
   // or topic page never needs to download a catalog just to display HTML.
   var connection = navigator.connection;
+  var nextLink = document.querySelector('[data-ff-next]');
   if (!(connection && (connection.saveData || /2g/.test(connection.effectiveType)))) {
     var intent = '[data-ff-shuffle], [data-ff-next], [data-ff-inplace], .ff-popular__more';
     var warmTimer;
@@ -436,7 +437,6 @@ $(function () {
       if (event.originalEvent.pointerType === 'mouse') warmTimer = setTimeout(warmCatalog, 100, this);
     }).on('pointerleave', intent, function () { clearTimeout(warmTimer); });
     // Start on approach when the reader scrolls to the Next button.
-    var nextLink = document.querySelector('[data-ff-next]');
     if (nextLink && 'IntersectionObserver' in window) {
       var nextObserver = new IntersectionObserver(function (entries) {
         if (!entries.some(function (entry) { return entry.isIntersecting; })) return;
@@ -447,26 +447,135 @@ $(function () {
     }
   }
 
+  // Request only public HTML. Let the browser handle navigation, expiration
+  // and the back/forward cache. Never execute a speculative page's scripts.
+  var stagedNext;
+  (function () {
+    if (document.querySelector('meta[name="robots"][content*="noarchive"]')) return;
+    var hinted = new Set(), timer, nextTimer, idleTimer, away = false;
+    var supports = document.createElement('link').relList;
+    var nativeHint = supports.supports && supports.supports('prefetch');
+    function allowed() {
+      return !away && !document.hidden && !nextLink?.hasAttribute('aria-busy') &&
+        navigator.onLine !== false && hinted.size < 3 &&
+        !(connection && (connection.saveData || /[23]g/.test(connection.effectiveType)));
+    }
+    function hint(path) {
+      if (!allowed() || hinted.has(path) || path === location.pathname ||
+          !/^\/(?:[a-z0-9][a-z0-9_-]*\/(?:page\/[1-9][0-9]*\/)?)?$/.test(path)) return false;
+      hinted.add(path);
+      if (nativeHint) {
+        var link = document.createElement('link');
+        link.rel = 'prefetch';
+        link.as = 'document';
+        link.href = path;
+        document.head.appendChild(link);
+      } else {
+        // Some WebKit versions have an HTTP cache but no link prefetch.
+        fetch(path, {mode: 'same-origin', redirect: 'error', priority: 'low'})
+          .then(function (response) { return response.arrayBuffer(); }).catch(function () {});
+      }
+      return true;
+    }
+    function queue(node, delay) {
+      clearTimeout(timer);
+      if (!allowed() || node.origin !== location.origin || node.search || node.hash ||
+          node.hasAttribute('download') || node.target || node.matches('[data-ff-inplace],[data-ff-next],[data-ff-shuffle]')) return;
+      var path = node.pathname;
+      timer = setTimeout(function () {
+        if (node.isConnected && node.pathname === path) hint(path);
+      }, delay);
+    }
+    $(document).on('pointerenter focusin pointerdown', 'a[href]', function (event) {
+      if (event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
+      var type = event.originalEvent && event.originalEvent.pointerType;
+      if (event.type === 'pointerenter' && type !== 'mouse') return;
+      if (event.type === 'focusin' && (!window.CSS?.supports('selector(:focus-visible)') || !this.matches(':focus-visible'))) return;
+      if (event.type === 'pointerdown' && event.button !== 0) return;
+      queue(this, event.type === 'pointerdown' ? (type === 'touch' ? 65 : 0) : 150);
+    }).on('pointerleave focusout pointercancel click', 'a[href]', function () { clearTimeout(timer); });
+
+    // The home page has one high-value mobile destination. Wait for the
+    // current page to finish and skip this if another link was preferred.
+    if (location.pathname === '/' && document.querySelector('a[href="/random-fun-facts/"]')) {
+      function ready() {
+        idleTimer = setTimeout(function () {
+          if (!hinted.size) hint('/random-fun-facts/');
+        }, 1400);
+      }
+      if (document.readyState === 'complete') ready();
+      else window.addEventListener('load', ready, {once:true});
+    }
+
+    // Pick a scoped, unread destination only after Next stays in view.
+    if (nextLink && pages.warm && pages.nextSlug && 'IntersectionObserver' in window) {
+      var observer = new IntersectionObserver(function (entries) {
+        clearTimeout(nextTimer);
+        if (entries[entries.length - 1].intersectionRatio < 0.5) return;
+        nextTimer = setTimeout(function () {
+          if (!allowed()) return;
+          observer.disconnect();
+          var history = readHistory() || [];
+          var savedScope = scope;
+          pages.warm(savedScope, 'next').then(function () {
+            if (!allowed()) return;
+            return pages.nextSlug(savedScope, factId, $fact.attr('data-ff-slug'), history);
+          }).then(function (slug) {
+            if (slug && !nextLink.hasAttribute('aria-busy') && hint(pages.factUrl(slug))) {
+              stagedNext = {slug: slug, scope: savedScope, count: history.length, last: history[history.length - 1]?.t};
+            }
+          }).catch(function () {});
+        }, 300);
+      }, {threshold: 0.5});
+      observer.observe(nextLink);
+    }
+    window.addEventListener('pagehide', function () {
+      away = true;
+      clearTimeout(timer);
+      clearTimeout(idleTimer);
+      clearTimeout(nextTimer);
+      stagedNext = null;
+    });
+    window.addEventListener('pageshow', function () { away = false; });
+  })();
+
+  // Setting location does not end a slow navigation immediately. Keep the
+  // guard until the page changes, or allow a retry if navigation was stopped.
+  var nextUnlock;
+  function unlockNext() {
+    clearTimeout(nextUnlock);
+    if (nextLink) nextLink.removeAttribute('aria-busy');
+  }
+  if (nextLink) window.addEventListener('pageshow', function (event) {
+    if (event.persisted) unlockNext();
+  });
   $(document).on('click', '[data-ff-next]', function (event) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     var $link = $(this);
     if ($link.attr('aria-busy') === 'true') return;
     $link.attr('aria-busy', 'true');
+    nextUnlock = setTimeout(unlockNext, 12000);
     var id = idOf(this);
     var history = readHistory() || [];
     var slug = $fact.attr('data-ff-slug');
-    var next = pages.nextSlug ? pages.nextSlug(scope, id, slug, history) :
+    var prepared = stagedNext;
+    stagedNext = null;
+    var sameHistory = prepared && prepared.scope === scope && prepared.count === history.length &&
+      prepared.last === history[history.length - 1]?.t;
+    var next = sameHistory ? Promise.resolve(prepared.slug) :
+      pages.nextSlug ? pages.nextSlug(scope, id, slug, history) :
       pages.load().then(function (data) {
         return pages.pick(data, scope, id, new Set(history.map(function (f) { return f.i; })))?.slug;
       });
     next.then(function (target) {
       if (target) window.location.href = pages.factUrl(target);
-      else showToast('There are no other facts in this selection.');
+      else {
+        unlockNext();
+        showToast('There are no other facts in this selection.');
+      }
     }).catch(function () {
       window.location.href = $link.attr('href');
-    }).finally(function () {
-      $link.removeAttr('aria-busy');
     });
   });
 
