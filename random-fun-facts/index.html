@@ -12,19 +12,11 @@
     
         
     
+    <link rel="preload" href="/assets/fast/ids.json" as="fetch" crossorigin="anonymous">
+    <link rel="preload" href="/xfunfacts-release.json" as="fetch" crossorigin="anonymous">
     <script>
-  // Load just the index required by this route. Leave the static photo
-  // available for browsers without scripts or if the preview fails.
-  (function () {
-    var preload = document.createElement('link');
-    preload.rel = 'preload';
-    preload.as = 'fetch';
-    preload.crossOrigin = 'anonymous';
-    preload.href = new URLSearchParams(location.search).get('topic') ? '/facts-index.json' : '/sitemap.xml';
-    document.head.appendChild(preload);
-    document.documentElement.classList.add('ff-picking');
-    setTimeout(function () { document.documentElement.classList.remove('ff-picking'); }, 4000);
-  })();
+  document.documentElement.classList.add('ff-picking');
+  setTimeout(function () { document.documentElement.classList.remove('ff-picking'); }, 4000);
 </script><link rel="stylesheet" href="/vendor/legacy/css/vendor/bootstrap.min.css">
     <link rel="stylesheet" href="/vendor/legacy/css/vendor/phosphor-fill.css">
     <link rel="stylesheet" href="/vendor/legacy/css/vendor/phosphor-duotone.css">
@@ -168,5 +160,5 @@
     <!-- Service worker (HTML network-first, xem service-worker.js) -->
     
 
-<script src="/vendor/legacy/js/vendor/jquery.min.js" defer></script><script src="/vendor/legacy/js/vendor/bootstrap.bundle.min.js" defer></script><script src="/assets/js/pages-data.js" defer></script><script src="/assets/js/script.js" defer></script></body>
+<script src="/assets/js/pages-data.js?v=fast1" defer></script><script src="/vendor/legacy/js/vendor/jquery.min.js" defer></script><script src="/vendor/legacy/js/vendor/bootstrap.bundle.min.js" defer></script><script src="/assets/js/script.js?v=fast1" defer></script></body>
 </html>

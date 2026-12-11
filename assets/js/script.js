@@ -55,7 +55,7 @@ $(function () {
       var requested = ++revision;
       if (q.length < 2) { close(); return; }
       timer = setTimeout(function () {
-        pages.load().then(function (data) {
+        (pages.suggest ? pages.suggest() : pages.load()).then(function (data) {
           if (revision !== requested) return;
           render(pages.search(data, q).slice(0, 8).map(function (fact) {
             return { name: fact.title, url: pages.factUrl(fact.slug) };
@@ -120,7 +120,7 @@ $(function () {
   // ═══ Dữ liệu người xem chỉ ở trình duyệt — ADR-013 (khoá ff_*) ═══
   var HISTORY_KEY = 'ff_history', SAVED_KEY = 'ff_saved', SCOPE_KEY = 'ff_scope';
   var HISTORY_MAX = 2000, DAY_MS = 86400000, HISTORY_TTL_MS = 30 * DAY_MS, UTC7_MS = 7 * 3600000;
-  var DAILY_GOAL = 10, RECENT_MAX = 5;
+  var DAILY_GOAL = 10, RECENT_MAX = 5, DISCOVERY_BATCH = 12;
 
   // Mọi truy cập bộ nhớ bọc try/catch — chế độ riêng tư / bị chặn → null
   function storage(name) {
@@ -208,7 +208,56 @@ $(function () {
   }
 
   function factImg(h, cls, w, hgt) {
-    return $('<img alt="" loading="lazy" decoding="async">').attr({ src: safeImg(h.m), width: w, height: hgt }).addClass(cls || '');
+    var img = $('<img alt="" loading="lazy" decoding="async" fetchpriority="low">')
+      .attr({ width: w, height: hgt }).addClass(cls || '');
+    var src = safeImg(h.m);
+    if (src) {
+      if (pages.adaptImage) pages.adaptImage(img[0], 'card', src);
+      img.attr('src', src);
+    }
+    return img;
+  }
+
+  function renderDiscoveries(today) {
+    var grid = document.querySelector('[data-ff-discoveries] [data-ff-discoveries-grid]');
+    if (!grid) return;
+    var section = grid.closest('[data-ff-discoveries]');
+    var items = today.filter(function (h) { return h.s && h.n; });
+    var shown = 0;
+    var actions;
+
+    function appendBatch() {
+      var start = shown;
+      var end = Math.min(start + DISCOVERY_BATCH, items.length);
+      var fragment = document.createDocumentFragment();
+      for (; shown < end; shown++) {
+        var h = items[shown];
+        var link = document.createElement('a');
+        link.className = 'ff-card';
+        link.href = pages.factUrl(h.s);
+        var media = document.createElement('span');
+        media.className = 'ff-card__media';
+        media.append(factImg(h, '', 800, 450)[0]);
+        var title = document.createElement('span');
+        title.className = 'ff-card__title';
+        title.textContent = h.n;
+        link.append(media, title);
+        fragment.append(link);
+      }
+      grid.append(fragment);
+      if (actions && shown === items.length) actions.remove();
+      if (start && grid.children[start]) grid.children[start].focus();
+    }
+
+    section.hidden = !items.length;
+    if (!items.length) return;
+    appendBatch();
+    if (shown < items.length) {
+      actions = $('<div class="ff-popular__actions"></div>').insertAfter(grid);
+      $('<button type="button" class="ff-btn ff-btn--lg ff-btn--tint" data-ff-discoveries-more ' +
+        'aria-label="Load more discoveries">Load more<i class="ph-fill ph-caret-down" aria-hidden="true"></i></button>')
+        .on('click', appendBatch).appendTo(actions);
+    }
   }
 
   // ── Đếm "hôm nay", thanh mục tiêu 10, danh sách gần đây, nhãn Read, "Your discoveries today" ──
@@ -234,17 +283,7 @@ $(function () {
       $('<li></li>').append($a).appendTo($recent);
     });
 
-    var $disc = $('[data-ff-discoveries]');
-    if ($disc.length) {
-      var $grid = $disc.find('[data-ff-discoveries-grid]').empty();
-      $.each(today.filter(function (h) { return h.s && h.n; }), function (_, h) {
-        var $a = $('<a class="ff-card"></a>').attr('href', pages.factUrl(h.s));
-        $('<span class="ff-card__media"></span>').append(factImg(h, '', 800, 450)).appendTo($a);
-        $('<span class="ff-card__title"></span>').text(h.n).appendTo($a);
-        $grid.append($a);
-      });
-      $disc.prop('hidden', !$grid.children().length);
-    }
+    renderDiscoveries(today);
     markRead();
   }
 
@@ -256,8 +295,6 @@ $(function () {
       $(this).find('.ff-card__read').prop('hidden', !ids[parseInt($(this).attr('data-ff-card'), 10)]);
     });
   }
-
-  renderHistory();
 
   // ── Phạm vi (sessionStorage.ff_scope): chip đang chọn / thẻ nổi bật đặt; trang fact dùng phạm vi đã lưu ──
   // Dạng "all" | slug | "<kids>:<slug>" (trang For Kids lọc thêm chuyên mục)
@@ -302,10 +339,11 @@ $(function () {
   }
 
   function swapFeature(selection, updateUrl) {
+    clearTimeout(warmTimer);
     var request = ++revision;
     requestedScope = selection;
     $feature.attr('aria-busy', 'true');
-    var source = pages.featureData ? pages.featureData(selection, $feature.attr('data-ff-slug')) : pages.load();
+    var source = pages.featureData ? pages.featureData(selection, $feature.attr('data-ff-slug'), $feature.attr('data-ff-id')) : pages.load();
     source.then(function (data) {
       if (request !== revision) return;
       var currentId = $feature.attr('data-ff-id');
@@ -362,6 +400,9 @@ $(function () {
     }
   }
 
+  // Start the Random request before building the reading history grid.
+  renderHistory();
+
   $(document).on('click', '[data-ff-shuffle]', function (event) {
     if (!$feature.length) return;
     event.preventDefault();
@@ -383,10 +424,15 @@ $(function () {
     function warmCatalog(node) {
       var target = node.hasAttribute('data-ff-next') ? scope :
         node.hasAttribute('data-ff-shuffle') ? requestedScope : node.dataset.ffScope;
-      (pages.warm ? pages.warm(target) : pages.load()).catch(function () {});
+      var kind = node.hasAttribute('data-ff-next') ? 'next' : node.classList.contains('ff-popular__more') ? 'more' : 'preview';
+      (pages.warm ? pages.warm(target, kind, $feature.attr('data-ff-id')) : pages.load()).catch(function () {});
     }
-    $(document).on('pointerdown focusin', intent, function () { warmCatalog(this); });
+    $(document).on('pointerdown focusin', intent, function () {
+      clearTimeout(warmTimer);
+      warmCatalog(this);
+    });
     $(document).on('pointerenter', intent, function (event) {
+      clearTimeout(warmTimer);
       if (event.originalEvent.pointerType === 'mouse') warmTimer = setTimeout(warmCatalog, 100, this);
     }).on('pointerleave', intent, function () { clearTimeout(warmTimer); });
     // Start on approach when the reader scrolls to the Next button.
@@ -396,7 +442,7 @@ $(function () {
         if (!entries.some(function (entry) { return entry.isIntersecting; })) return;
         nextObserver.disconnect();
         warmCatalog(nextLink);
-      });
+      }, {rootMargin: '220px 0px'});
       nextObserver.observe(nextLink);
     }
   }
@@ -479,7 +525,7 @@ $(function () {
       if (typeof focusIndex === 'number' && !savedEmpty.hidden) savedEmpty.querySelector('a').focus();
       return;
     }
-    pages.load().then(function (data) {
+    (pages.savedData ? pages.savedData(ids) : pages.load()).then(function (data) {
       if (revision !== savedRevision) return;
       var byId = pages.byId ? pages.byId(data) : new Map(data.facts.map(function (fact) { return [fact.id, fact]; }));
       var facts = ids.map(function (id) { return byId.get(id); }).filter(Boolean);
@@ -604,10 +650,10 @@ $(function () {
     $btn.prop('disabled', true).attr('aria-busy', 'true');
     $status.text('');
 
-    pages.load().then(function (data) {
-      var shown = new Set($grid.children('[data-ff-card]').map(function () {
-        return Number(this.dataset.ffCard);
-      }).get());
+    var shown = new Set($grid.children('[data-ff-card]').map(function () {
+      return Number(this.dataset.ffCard);
+    }).get());
+    (pages.moreData ? pages.moreData(shown) : pages.load()).then(function (data) {
       var remaining = data.facts.filter(function (fact) { return !shown.has(fact.id); });
       var count = Math.min(4, remaining.length);
       for (var i = 0; i < count; i++) {
@@ -617,7 +663,7 @@ $(function () {
       renumber($grid);
       markRead();
       $status.text(count ? count + ' more facts loaded' : 'All facts are shown.');
-      if (!remaining.length) $btn.prop('hidden', true);
+      if (!remaining.length && !data.hasMore) $btn.prop('hidden', true);
     }).catch(function () {
       $status.text("Couldn't load more facts. Try again.");
     }).finally(function () {

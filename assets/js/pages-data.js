@@ -16,7 +16,7 @@
 
   function load() {
     if (!loading) {
-      loading = fetch('/facts-index.json').then(response => {
+      loading = fetch('/facts-index.json', refresh ? {cache: 'reload'} : {}).then(response => {
         if (!response.ok) throw new Error('Fact index unavailable');
         return response.json();
       }).then(data => {
@@ -33,92 +33,208 @@
     return loading;
   }
 
-  // The CMS validates that sitemap.xml contains exactly the published articles.
-  // Read its URLs for unfiltered navigation. Topic intersections, search and
-  // bookmarks still use the authoritative catalog, shared once per document.
-  const hasSitemap = !document.querySelector('meta[name="robots"][content*="noarchive"]');
-  let links;
-  function quickFetch(path) {
-    // A stalled preview is recoverable through the regular catalog.
-    return fetch(path, {redirect: 'error', signal: window.AbortSignal?.timeout?.(6000)});
+  // The full catalog stays authoritative for apps, preview builds and fallbacks.
+  // The CMS generates the web indexes from those exact bytes in the same commit.
+  const fast = !document.querySelector('meta[name="robots"][content*="noarchive"]');
+  const indexes = new Map(), parts = new Map();
+  let release, staged, idleTimer, imageProbe, refresh = false;
+  const connection = navigator.connection;
+  const economical = connection && (connection.saveData || /2g/.test(connection.effectiveType));
+
+  async function get(path, ms = 4500) {
+    const control = new AbortController();
+    const timer = setTimeout(() => control.abort(), ms);
+    try {
+      const response = await fetch(path, {redirect: 'error', signal: control.signal});
+      if (!response.ok) throw new Error('Unavailable website data');
+      return await response.arrayBuffer();
+    } finally { clearTimeout(timer); }
   }
-  function articleLinks() {
-    if (!links) {
-      links = quickFetch('/sitemap.xml').then(response => {
-        if (!response.ok) throw new Error('Sitemap unavailable');
-        return response.text();
-      }).then(text => {
-        const xml = new DOMParser().parseFromString(text, 'application/xml');
-        const prefix = 'https://xfunfacts.github.io/';
-        const slugs = [];
-        for (const loc of xml.querySelectorAll('url > loc')) {
-          const href = loc.textContent.trim();
-          if (!href.startsWith(prefix) || !href.endsWith('/')) continue;
-          const slug = href.slice(prefix.length, -1);
-          if (slugPattern.test(slug)) slugs.push(slug);
-        }
-        if (slugs.length < 2 || xml.querySelector('parsererror')) throw new Error('Invalid sitemap');
-        return slugs;
-      }).catch(error => {
-        links = null;
-        throw error;
-      });
+  const parse = bytes => JSON.parse(new TextDecoder().decode(bytes));
+
+  function index(name) {
+    if (!indexes.has(name)) {
+      if (!release) release = get('/xfunfacts-release.json').then(parse);
+      indexes.set(name, Promise.all([release, get('/assets/fast/' + name + '.json')])
+        .then(([receipt, bytes]) => {
+          const item = parse(bytes);
+          if (item.v !== 1 || !item.topics || !Array.isArray(item.rows)
+              || item.rows.length !== receipt.article_count || !/^[a-f0-9]{64}$/.test(item.catalog)
+              || item.catalog !== receipt.catalog_sha256) {
+            refresh = true;
+            throw new Error('Different website release');
+          }
+          const names = Object.keys(item.topics);
+          if (name === 'ids' && item.parts?.length !== 128) throw new Error('Invalid preview index');
+          item.facts = item.rows.map(row => {
+            const [id, slug, title] = row;
+            if (!Number.isSafeInteger(id) || id <= 0 || (name !== 'ids' && !slugPattern.test(slug))) {
+              throw new Error('Invalid fact identity');
+            }
+            if (name === 'search') {
+              if (typeof title !== 'string') throw new Error('Missing title');
+              return {id, slug, title};
+            }
+            const mask = row[name === 'ids' ? 1 : 2];
+            if (!Number.isInteger(mask) || mask < 1 || mask >= 2 ** names.length) {
+              throw new Error('Invalid topic mask');
+            }
+            return {id, slug: name === 'next' ? slug : undefined,
+              topics: names.filter((_, i) => mask & (1 << i))};
+          });
+          delete item.rows;
+          return item;
+        }));
     }
-    return links;
+    return indexes.get(name);
   }
 
-  function warm(scope) {
-    return hasSitemap && scope === 'all' && !loading ? articleLinks() : load();
-  }
-
-  async function randomSlug(exclude, history) {
-    const slugs = await articleLinks();
-    const pool = slugs.filter(slug => slug !== exclude);
-    const seen = new Set(history.map(item => item.s));
-    const unread = seen.size ? pool.filter(slug => !seen.has(slug)) : pool;
-    const choices = unread.length ? unread : pool;
-    return choices[Math.floor(Math.random() * choices.length)];
+  async function details(data, id) {
+    const bucket = id % 128, hash = data.parts[bucket];
+    if (!/^[0-9a-f]{16}$/.test(hash)) throw new Error('Bad preview version');
+    const file = bucket.toString(16).padStart(2, '0');
+    if (!parts.has(bucket)) {
+      if (parts.size >= 16) parts.delete(parts.keys().next().value);
+      parts.set(bucket, get('/assets/fast/p/' + file + '.json?v=' + hash).then(async bytes => {
+        if (window.crypto?.subtle) {
+          const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+          const actual = Array.from(digest.slice(0, 8), n => n.toString(16).padStart(2, '0')).join('');
+          if (actual !== hash) { refresh = true; throw new Error('Preview changed'); }
+        }
+        return parse(bytes);
+      }));
+    }
+    const fact = (await parts.get(bucket)).find(row => row.id === id);
+    if (!fact || !slugPattern.test(fact.slug) || typeof fact.title !== 'string'
+        || typeof fact.summary !== 'string' || !Array.isArray(fact.topics)
+        || !/^https?:\/\//i.test(fact.image)) throw new Error('Invalid preview');
+    return fact;
   }
 
   async function nextSlug(scope, id, slug, history) {
-    if (hasSitemap && scope === 'all' && !loading && history.every(item => item.s)) {
-      try { return await randomSlug(slug, history); } catch { /* use catalog */ }
-    }
-    const fact = pick(await load(), scope, id, new Set(history.map(item => item.i)));
-    return fact && fact.slug;
+    const seen = new Set(history.map(item => item.i));
+    const data = !fast || loading ? await load() : await index('next').catch(load);
+    return pick(data, scope, id, seen)?.slug;
   }
 
-  async function preview(slug) {
-    const response = await quickFetch(factUrl(slug));
-    if (!response.ok) throw new Error('Article unavailable');
-    // Parse in an inert template. Never insert article markup or execute
-    // its scripts. Only copy validated strings through the usual renderer.
-    const template = document.createElement('template');
-    template.innerHTML = await response.text();
-    const root = template.content;
-    const row = root.querySelector('article[data-ff-fact]').dataset;
-    const topics = Object.create(null);
-    for (const chip of document.querySelectorAll('[data-ff-inplace="random"], .ff-topic-chip')) {
-      const key = chip.dataset.ffScope || chip.pathname.slice(1, -1);
-      if (key !== 'all' && slugPattern.test(key)) topics[key] = chip.textContent.trim();
-    }
-    const tags = row.ffCats.split(',').filter(Boolean);
-    const summary = root.querySelector('meta[name="description"]').content;
-    const id = Number(row.ffId);
-    if (!Number.isSafeInteger(id) || !id || slug !== row.ffSlug || !row.ffTitle || !summary
-        || !tags.length || !tags.every(tag => topics[tag]) || !/^https?:\/\//i.test(row.ffThumb)) {
-      throw new Error('Incomplete article preview');
-    }
-    return {topics, facts: [{id, slug, topics: tags, theme: tags[0], title: row.ffTitle,
-      summary, image: row.ffThumb}]};
+  function suggest() {
+    return !fast || loading ? load() : index('search').catch(load);
   }
 
-  async function featureData(scope, current) {
-    if (hasSitemap && scope === 'all' && !loading) {
-      try { return await preview(await randomSlug(current, [])); } catch { /* use catalog */ }
-    }
-    return load();
+  async function savedData(ids) {
+    if (!fast || loading || ids.length > 8) return load();
+    try {
+      const data = await index('ids');
+      const valid = ids.filter(id => byId(data).has(id));
+      const facts = await Promise.all(valid.map(id => details(data, id)));
+      return {topics: data.topics, facts};
+    } catch { return load(); }
   }
+
+  async function moreData(shown) {
+    if (!fast || loading) return load();
+    try {
+      const data = await index('ids');
+      const pool = data.facts.filter(fact => !shown.has(fact.id));
+      const count = Math.min(4, pool.length);
+      const requested = [];
+      for (let i = 0; i < count; i++) {
+        const [row] = pool.splice(Math.floor(Math.random() * pool.length), 1);
+        requested.push(details(data, row.id));
+      }
+      return {topics: data.topics, facts: await Promise.all(requested), hasMore: pool.length > 0};
+    } catch { return load(); }
+  }
+
+  // The For Kids intersection replaces its entire grid and requires full records.
+  const needsGrid = scope => scope.includes(':') && document.querySelector('[data-ff-inplace="hub"]');
+  async function preview(scope, id) {
+    const data = await index('ids');
+    const selected = pick(data, scope, id) || scopedFacts(data, scope)[0];
+    const facts = selected ? [await details(data, selected.id)] : [];
+    return {topics: data.topics, facts};
+  }
+
+  function prepare(scope, id) {
+    if (staged && staged.scope === scope && staged.id === id) return staged.promise;
+    const entry = {scope, id, promise: preview(scope, id)};
+    staged = entry;
+    entry.promise.then(data => {
+      if (staged !== entry || !data.facts.length || document.hidden) return;
+      const probe = new Image();
+      probe.fetchPriority = 'low';
+      imageProbe = probe;
+      probe.src = webp(data.facts[0].image, 'feature') || data.facts[0].image;
+    }).catch(() => { if (staged === entry) staged = null; });
+    return entry.promise;
+  }
+
+  function warm(scope, kind, id) {
+    if (!fast || loading) return load();
+    if (kind === 'next') return index('next');
+    if (kind === 'more') return index('ids');
+    if (!scope || needsGrid(scope)) return Promise.resolve();
+    return prepare(scope, Number(id));
+  }
+
+  async function featureData(scope, current, id) {
+    clearTimeout(idleTimer);
+    const cached = staged;
+    staged = null;
+    if (imageProbe && !imageProbe.complete && cached?.scope !== scope) imageProbe.removeAttribute('src');
+    imageProbe = null;
+    if (!fast || loading || needsGrid(scope)) return load();
+    id = Number(id || document.querySelector('[data-ff-feature]')?.dataset.ffId);
+    try {
+      if (cached && cached.scope === scope && cached.id === id) return await cached.promise;
+      return await preview(scope, id);
+    } catch { return load(); }
+  }
+
+  function schedulePreview(feature, scope, img) {
+    if (!fast || economical || loading || !img || !document.querySelector('[data-ff-inplace="random"]')) return;
+    const id = Number(feature.dataset.ffId);
+    const start = () => {
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        if (!staged && !loading && !document.hidden && !feature.hasAttribute('aria-busy')
+            && feature.dataset.ffScope === scope && Number(feature.dataset.ffId) === id) {
+          prepare(scope, id).catch(() => {});
+        }
+      }, 350);
+    };
+    if (img.complete && img.naturalWidth) start();
+    else img.addEventListener('load', start, {once: true});
+  }
+
+  const origin = 'https://pub-82afb490cd114e2db1c2a5d223b8eab8.r2.dev/';
+  function webp(src, kind) {
+    if (!src || !src.startsWith(origin)) return '';
+    const key = src.slice(origin.length);
+    const legacy = /^images\/([0-9a-f]{64})\/[a-z0-9-]+\.jpg$/.exec(key);
+    const cms = /^cms-production\/images\/([0-9a-f]{2})\/([0-9a-f]{64})\.jpg$/.exec(key);
+    const digest = legacy?.[1] || (cms && cms[2].startsWith(cms[1]) && cms[2]);
+    return digest ? origin + 'web/v1/' + digest + '/' + (kind === 'card' ? 512 : 1024) + '.webp' : '';
+  }
+  function original(img) {
+    img.removeAttribute('srcset');
+    img.removeAttribute('data-ff-webp');
+  }
+  function adaptImage(img, kind, src = img.getAttribute('src')) {
+    const candidate = webp(src, kind);
+    if (!candidate) { original(img); return; }
+    img.dataset.ffWebp = '1';
+    img.srcset = candidate + ' 1x';
+  }
+  document.addEventListener('error', event => {
+    const img = event.target;
+    if (img?.tagName === 'IMG' && img.dataset.ffWebp === '1') original(img);
+  }, true);
+  for (const img of document.querySelectorAll('img[data-ff-webp="1"]')) {
+    if (img.complete && !img.naturalWidth) original(img);
+  }
+  // The HTML selects static thumbnails before native lazy loading begins.
+  // Never replace a JPEG that the browser has already started fetching.
 
   function factUrl(slug) {
     return slugPattern.test(slug) ? '/' + slug + '/' : '/random-fun-facts/';
@@ -188,12 +304,14 @@
     try {
       const url = new URL(fact.image);
       if (url.protocol === 'https:' || url.protocol === 'http:') {
+        adaptImage(img, decorative ? 'feature' : 'card', url.href);
         img.src = url.href;
         return;
       }
     } catch (error) {
       // Older articles can have no thumbnail.
     }
+    original(img);
     img.removeAttribute('src');
   }
 
@@ -220,6 +338,7 @@
       img.fetchPriority = 'high';
       setImage(img, fact, true);
       img.loading = 'eager';
+      schedulePreview(feature, scope, img);
     }
     const note = feature.querySelector('.ff-feature__note > span');
     if (note) {
@@ -254,5 +373,5 @@
     return link;
   }
 
-  window.FunFactsPages = { load, warm, nextSlug, featureData, byId, factUrl, search, scopedFacts, pick, fillFeature, card };
+  window.FunFactsPages = { load, warm, suggest, savedData, moreData, adaptImage, nextSlug, featureData, byId, factUrl, search, scopedFacts, pick, fillFeature, card };
 }());
