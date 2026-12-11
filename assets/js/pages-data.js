@@ -39,7 +39,7 @@
   const indexes = new Map(), parts = new Map();
   let release, staged, idleTimer, imageProbe, refresh = false;
   const connection = navigator.connection;
-  const economical = connection && (connection.saveData || /2g/.test(connection.effectiveType));
+  const economical = connection && (connection.saveData || /[23]g/.test(connection.effectiveType));
 
   async function get(path, cache = 'default') {
     const control = new AbortController();
@@ -164,16 +164,24 @@
     return {topics: data.topics, facts};
   }
 
-  function prepare(scope, id) {
+  function prepare(scope, id, currentImage) {
     if (staged && staged.scope === scope && staged.id === id) return staged.promise;
     const entry = {scope, id, promise: preview(scope, id)};
     staged = entry;
     entry.promise.then(data => {
       if (staged !== entry || !data.facts.length || document.hidden) return;
-      const probe = new Image();
-      probe.fetchPriority = 'low';
-      imageProbe = probe;
-      probe.src = webp(data.facts[0].image, 'feature') || data.facts[0].image;
+      const warmImage = () => {
+        if (staged !== entry || document.hidden) return;
+        const probe = new Image();
+        probe.fetchPriority = 'low';
+        imageProbe = probe;
+        probe.src = webp(data.facts[0].image, 'feature') || data.facts[0].image;
+      };
+      // A small metadata request can overlap the current picture, but the
+      // next picture must not compete with the one the reader is waiting for.
+      if (currentImage && !currentImage.complete) {
+        currentImage.addEventListener('load', warmImage, {once: true});
+      } else warmImage();
     }).catch(() => { if (staged === entry) staged = null; });
     return entry.promise;
   }
@@ -182,7 +190,7 @@
     if (!fast || loading) return load();
     if (kind === 'next') return index('next');
     if (kind === 'more') return index('ids');
-    if (!scope || needsGrid(scope)) return Promise.resolve();
+    if (economical || !scope || needsGrid(scope)) return Promise.resolve();
     return prepare(scope, Number(id));
   }
 
@@ -200,20 +208,17 @@
     } catch { return load(); }
   }
 
-  function schedulePreview(feature, scope, img) {
-    if (!fast || economical || loading || !img || !document.querySelector('[data-ff-inplace="random"]')) return;
+  function schedulePreview(feature, scope, img, interacted) {
+    if (!fast || economical || loading || needsGrid(scope) ||
+        (!interacted && !document.querySelector('[data-ff-inplace="random"]'))) return;
     const id = Number(feature.dataset.ffId);
-    const start = () => {
-      clearTimeout(idleTimer);
-      idleTimer = setTimeout(() => {
-        if (!staged && !loading && !document.hidden && !feature.hasAttribute('aria-busy')
-            && feature.dataset.ffScope === scope && Number(feature.dataset.ffId) === id) {
-          prepare(scope, id).catch(() => {});
-        }
-      }, 350);
-    };
-    if (img.complete && img.naturalWidth) start();
-    else img.addEventListener('load', start, {once: true});
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      if (!staged && !loading && !document.hidden && !feature.hasAttribute('aria-busy')
+          && feature.dataset.ffScope === scope && Number(feature.dataset.ffId) === id) {
+        prepare(scope, id, img).catch(() => {});
+      }
+    }, 80);
   }
 
   const origin = 'https://pub-82afb490cd114e2db1c2a5d223b8eab8.r2.dev/';
@@ -336,7 +341,15 @@
     img.removeAttribute('src');
   }
 
-  function fillFeature(feature, data, fact, scope) {
+  function revealFeatureImage(event) {
+    const img = event.currentTarget;
+    if (!img.complete) return; // WebP recovery may already be loading a JPEG.
+    img.parentElement?.removeAttribute('data-ff-pending');
+    img.removeEventListener('load', revealFeatureImage);
+    img.removeEventListener('error', revealFeatureImage);
+  }
+
+  function fillFeature(feature, data, fact, scope, interacted = false) {
     const url = factUrl(fact.slug);
     for (const name of [...feature.classList]) {
       if (name.startsWith('cat-')) feature.classList.remove(name);
@@ -356,10 +369,15 @@
     if (tags) tags.replaceChildren(...tagList(data, fact, false).childNodes);
     const img = feature.querySelector('.ff-feature__media img');
     if (img) {
+      // Browsers can retain the previous bitmap while fetching the new URL.
+      // Show a neutral frame instead of pairing it with an unrelated title.
+      img.addEventListener('load', revealFeatureImage);
+      img.addEventListener('error', revealFeatureImage);
       img.fetchPriority = 'high';
       setImage(img, fact, true);
       img.loading = 'eager';
-      schedulePreview(feature, scope, img);
+      img.parentElement.toggleAttribute('data-ff-pending', !img.complete);
+      schedulePreview(feature, scope, img, interacted);
     }
     const note = feature.querySelector('.ff-feature__note > span');
     if (note) {

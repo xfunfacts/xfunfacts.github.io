@@ -354,7 +354,7 @@ $(function () {
         showToast('There are no facts in this selection.');
         return;
       }
-      pages.fillFeature($feature[0], data, fact, selection);
+      pages.fillFeature($feature[0], data, fact, selection, !!updateUrl);
       if (String(fact.id) !== currentId) $feature.find('.ff-share-url').remove();
       var chip = chips.find(function (item) { return item.dataset.ffScope === selection; });
       if (chip && chip !== selectedChip) {
@@ -386,6 +386,10 @@ $(function () {
   }
 
   if ($feature.length) {
+    // Match the keyboard order to the fixed Shuffle position next to the tags.
+    var $title = $feature.find('.ff-feature__title').first();
+    $feature.find('[data-ff-shuffle]').insertBefore($title);
+    $title.attr('aria-live', 'polite');
     var topic = new URLSearchParams(window.location.search).get('topic');
     var initial = topic && chips.find(function (chip) {
       return new URL(chip.href).searchParams.get('topic') === topic;
@@ -393,6 +397,13 @@ $(function () {
     // The generated card already matches the catalog. Only the dedicated
     // Random route and explicit filter deep links need an initial draw.
     if (initial || document.querySelector('[data-ff-inplace="random"]')) {
+      // The HTML watchdog reveals the static JPEG at 4s if scripts fail.
+      // Once data is in flight, allow the 4.5s index timeout and catalog
+      // recovery to settle first. Still reveal the fallback if both stall.
+      if (document.documentElement.classList.contains('ff-picking')) {
+        $feature.attr('data-ff-initial', '');
+        setTimeout(function () { $feature.removeAttr('data-ff-initial'); }, 8000);
+      }
       swapFeature(initial ? initial.dataset.ffScope : requestedScope);
     } else {
       $feature.attr('data-ff-scope', requestedScope);
@@ -626,6 +637,7 @@ $(function () {
     var ids = Array.from(new Set((stored || []).map(Number).reverse()));
     savedMore.hidden = savedRetry.hidden = true;
     savedEmpty.hidden = true;
+    savedGrid.setAttribute('aria-busy', String(ids.length > 0));
     if (!ids.length) {
       savedGrid.replaceChildren();
       savedStatus.textContent = stored === null
@@ -634,6 +646,7 @@ $(function () {
       if (typeof focusIndex === 'number' && !savedEmpty.hidden) savedEmpty.querySelector('a').focus();
       return;
     }
+    if (!savedGrid.childElementCount) savedStatus.textContent = 'Loading saved facts…';
     (pages.savedData ? pages.savedData(ids) : pages.load()).then(function (data) {
       if (revision !== savedRevision) return;
       var byId = pages.byId ? pages.byId(data) : new Map(data.facts.map(function (fact) { return [fact.id, fact]; }));
@@ -668,6 +681,8 @@ $(function () {
       savedGrid.replaceChildren();
       savedStatus.textContent = "Couldn't load your saved facts.";
       savedRetry.hidden = false;
+    }).finally(function () {
+      if (revision === savedRevision) savedGrid.setAttribute('aria-busy', 'false');
     });
   }
 
@@ -784,6 +799,7 @@ $(function () {
   if ($results.length) {
     var query = (new URLSearchParams(window.location.search).get('q') || '').trim();
     $('#globalSearch').val(query);
+    $results.attr('aria-busy', String(!!query));
     if (query) {
       var $status = $('[data-ff-search-status]').text('Searching…');
       var $more = $('[data-ff-search-more]');
@@ -803,6 +819,8 @@ $(function () {
         showMore();
       }).catch(function () {
         $status.text("Couldn't load the fact index. Refresh the page to try again.");
+      }).finally(function () {
+        $results.attr('aria-busy', 'false');
       });
     }
   }

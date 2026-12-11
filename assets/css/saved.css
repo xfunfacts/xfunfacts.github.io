@@ -15,6 +15,16 @@
 .ff-saved-page { padding-block: 2rem 3rem; }
 .ff-saved-page [hidden] { display: none !important; }
 .ff-saved-page [data-saved-status] { margin: .75rem 0 1.5rem; }
+/* Keep the footer's natural space, but only paint it once results settle.
+   The hold ends immediately on success, empty or error. It expires on its
+   own if a deferred script fails to load or the network stalls. */
+@media (scripting: enabled) {
+  .ff-main:has([data-ff-search-results]:empty:not([aria-busy="false"]),
+               [data-saved-grid]:empty:not([aria-busy="false"])) + .ff-footer:not(:focus-within) {
+    animation: ff-await-grid 0s 5s backwards;
+  }
+  @keyframes ff-await-grid { from { visibility: hidden; } }
+}
 .ff-saved-item { display: flex; flex-direction: column; align-items: flex-start; gap: .45rem; }
 .ff-saved-item > .ff-card { width: 100%; }
 .ff-saved-remove {

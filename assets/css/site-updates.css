@@ -64,4 +64,97 @@
    Keep them paintable even when the browser pauses scroll animations. */
 
 /* The HTML fallback remains intact when scripts are unavailable. */
-.ff-picking .ff-feature__media img[loading="lazy"] { display: none; }
+.ff-picking .ff-feature__media img[loading="lazy"],
+.ff-feature[data-ff-initial][aria-busy="true"] .ff-feature__media img[loading="lazy"] { display: none; }
+
+/* Pin Shuffle beside the topics, before any variable-length text. Reserve
+   the same space in the static HTML as in the interactive card. */
+.ff-feature[data-ff-feature] {
+  align-items: start;
+}
+.ff-feature[data-ff-feature] .ff-feature__media {
+  margin-block-start: 14px;
+}
+@media (min-width: 824px) {
+  .ff-feature--list[data-ff-feature] .ff-feature__media {
+    margin-block-start: clamp(36px, 255px - 17vw, 96px);
+  }
+}
+.ff-feature[data-ff-feature] .ff-feature__body {
+  position: relative;
+  padding-inline: 0;
+  --shuffle-width: 10em;
+}
+.ff-feature--home[data-ff-feature] .ff-feature__body {
+  --shuffle-width: 7.5em;
+}
+.ff-feature[data-ff-feature] .ff-tags {
+  width: 100%;
+  min-height: 50px;
+  align-items: center;
+  padding-inline-end: calc(var(--shuffle-width) + 12px);
+  font-size: 16px;
+}
+.ff-feature[data-ff-feature] .ff-tag {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.ff-feature[data-ff-feature] [data-ff-shuffle] {
+  position: absolute;
+  inset-block-start: 8px;
+  inset-inline-end: 0;
+  width: var(--shuffle-width);
+  padding-inline: 8px;
+}
+.ff-feature[data-ff-feature] :is(.ff-feature__title, .ff-feature__desc) {
+  overflow-wrap: anywhere;
+}
+.ff-feature--list[data-ff-feature] .ff-buttons {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+}
+.ff-feature--list[data-ff-feature] .ff-buttons .ff-btn {
+  padding-inline: 6px;
+  white-space: normal;
+  text-align: center;
+  height: auto;
+  min-height: 50px;
+}
+.ff-feature--list[data-ff-feature] .ff-share-url {
+  grid-column: 1 / -1;
+}
+/* Allow a full row on stacked cards and wide, two-column layouts. */
+@media (min-width: 560px) and (max-width: 800px), (min-width: 1220px) {
+  .ff-feature--list[data-ff-feature] .ff-buttons {
+    grid-template-columns: 1.4fr repeat(3, 1fr);
+  }
+}
+@media (max-width: 379px) {
+  .ff-feature[data-ff-feature] .ff-feature__body { --shuffle-width: 9.5em; }
+  .ff-feature[data-ff-feature] :is([data-ff-shuffle], .ff-tags) { font-size: 14px; }
+}
+
+/* Don't flash the whole card on a cache hit. Only mark a slow operation. */
+.ff-feature[data-ff-feature][aria-busy="true"] { opacity: 1; }
+.ff-feature[aria-busy="true"] [data-ff-shuffle] { cursor: progress; }
+.ff-feature__media[data-ff-pending] img { visibility: hidden; }
+.ff-feature__media[data-ff-pending]::after,
+.ff-feature[aria-busy="true"] [data-ff-shuffle]::after {
+  content: "";
+  position: absolute;
+  inset: auto 20% 4px;
+  height: 3px;
+  border-radius: var(--r-pill);
+  background: var(--ff-blue);
+  opacity: 0;
+  animation: ff-waiting 850ms ease-in-out 130ms infinite alternate;
+}
+@keyframes ff-waiting {
+  from { opacity: .35; transform: scaleX(.35); }
+  to { opacity: 1; transform: scaleX(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ff-feature__media[data-ff-pending]::after,
+  .ff-feature[aria-busy="true"] [data-ff-shuffle]::after { animation: none; opacity: 1; }
+}
