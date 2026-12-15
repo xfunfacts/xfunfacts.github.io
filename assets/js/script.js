@@ -803,25 +803,42 @@ $(function () {
     if (query) {
       var $status = $('[data-ff-search-status]').text('Searching…');
       var $more = $('[data-ff-search-more]');
-      pages.load().then(function (data) {
-        var results = pages.search(data, query);
-        var shown = 0;
-        $status.text(results.length ? results.length + ' results for “' + query + '”' :
-          'No facts found for “' + query + '”.');
-        function showMore() {
-          var batch = results.slice(shown, shown + 24);
-          $results.append(batch.map(function (fact) { return pages.card(data, fact); }));
-          shown += batch.length;
-          $more.prop('hidden', shown >= results.length);
-          markRead();
+      var pending = false, legacyShown = 0;
+      // Keep working if an older cached data script is paired with this UI.
+      var session = pages.searchSession ? pages.searchSession(query) : {
+        next: function () {
+          return pages.load().then(function (data) {
+            var results = pages.search(data, query);
+            var facts = results.slice(legacyShown, legacyShown + 24);
+            legacyShown += facts.length;
+            return {topics: data.topics, facts: facts, total: results.length,
+              hasMore: legacyShown < results.length, reset: false};
+          });
         }
-        $more.on('click', showMore);
-        showMore();
-      }).catch(function () {
-        $status.text("Couldn't load the fact index. Refresh the page to try again.");
-      }).finally(function () {
-        $results.attr('aria-busy', 'false');
-      });
+      };
+      function showMore() {
+        if (pending) return;
+        pending = true;
+        $results.attr('aria-busy', 'true');
+        $more.prop('disabled', true).attr('aria-busy', 'true');
+        session.next().then(function (data) {
+          var cards = data.facts.map(function (fact) { return pages.card(data, fact); });
+          if (data.reset) $results.empty();
+          $results.append(cards);
+          $status.text(data.total ? data.total + ' results for “' + query + '”' :
+            'No facts found for “' + query + '”.');
+          $more.prop('hidden', !data.hasMore);
+          markRead();
+        }).catch(function () {
+          $status.text("Couldn't load the fact index. Refresh the page to try again.");
+        }).finally(function () {
+          pending = false;
+          $results.attr('aria-busy', 'false');
+          $more.prop('disabled', false).removeAttr('aria-busy');
+        });
+      }
+      $more.on('click', showMore);
+      showMore();
     }
   }
 });

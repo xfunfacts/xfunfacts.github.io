@@ -95,16 +95,16 @@
     index('ids').catch(() => {}); // featureData handles the catalog fallback.
   }
 
-  async function details(data, id) {
+  async function details(data, id, cache = parts) {
     const bucket = id % 128, hash = data.parts[bucket];
     if (!/^[0-9a-f]{16}$/.test(hash)) throw new Error('Bad preview version');
     const file = bucket.toString(16).padStart(2, '0');
-    if (!parts.has(bucket)) {
-      if (parts.size >= 16) parts.delete(parts.keys().next().value);
+    if (!cache.has(bucket)) {
+      if (cache === parts && cache.size >= 16) cache.delete(cache.keys().next().value);
       // Reuse even an older HTTP cache entry only for a versioned bucket.
       // Always check the bytes against the current index before rendering.
       const policy = window.crypto?.subtle ? 'force-cache' : 'default';
-      parts.set(bucket, get('/assets/fast/p/' + file + '.json?v=' + hash, policy).then(async bytes => {
+      cache.set(bucket, get('/assets/fast/p/' + file + '.json?v=' + hash, policy).then(async bytes => {
         if (window.crypto?.subtle) {
           const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
           const actual = Array.from(digest.slice(0, 8), n => n.toString(16).padStart(2, '0')).join('');
@@ -113,7 +113,7 @@
         return parse(bytes);
       }));
     }
-    const fact = (await parts.get(bucket)).find(row => row.id === id);
+    const fact = (await cache.get(bucket)).find(row => row.id === id);
     if (!fact || !slugPattern.test(fact.slug) || typeof fact.title !== 'string'
         || typeof fact.summary !== 'string' || !Array.isArray(fact.topics)
         || !/^https?:\/\//i.test(fact.image)) throw new Error('Invalid preview');
@@ -128,6 +128,77 @@
 
   function suggest() {
     return !fast || loading ? load() : index('search').catch(load);
+  }
+
+  function searchSession(query) {
+    query = String(query || '');
+    // Search may show more than 16 buckets. Keep its verified promises with
+    // this result set, without growing the shared Shuffle/Saved cache.
+    const searchParts = new Map();
+    let data, results, shown = 0, complete = false, pending;
+
+    async function fullResults() {
+      const full = await load();
+      data = full;
+      results = search(full, query);
+      complete = true;
+      searchParts.clear();
+    }
+
+    async function initialize() {
+      if (results) return;
+      if (!normalize(query)) {
+        data = {topics: {}, facts: []};
+        results = [];
+        complete = true;
+      } else if (!fast || loading) {
+        await fullResults();
+      } else {
+        try {
+          // Both indexes share the release promise. Starting them together
+          // leaves only the selected detail buckets on the next network leg.
+          const [titles, identities] = await Promise.all([index('search'), index('ids')]);
+          data = identities;
+          results = search(titles, query);
+        } catch { await fullResults(); }
+      }
+    }
+
+    function next() {
+      if (pending) return pending;
+      pending = (async () => {
+        await initialize();
+        const end = shown + 24;
+        let facts, reset = false;
+        if (complete) {
+          facts = results.slice(shown, end);
+        } else {
+          try {
+            facts = await Promise.all(results.slice(shown, end).map(async row => {
+              if (!byId(data).has(row.id)) throw new Error('Missing search identity');
+              const fact = await details(data, row.id, searchParts);
+              if (fact.slug !== row.slug || fact.title !== row.title) {
+                refresh = true;
+                throw new Error('Different search result');
+              }
+              return fact;
+            }));
+          } catch {
+            await fullResults();
+            // A new release can retire or reorder already shown results.
+            // Replace the visible prefix instead of mixing two rankings.
+            reset = shown > 0;
+            facts = results.slice(reset ? 0 : shown, end);
+          }
+        }
+        shown = Math.min(end, results.length);
+        return {topics: data.topics, facts, total: results.length,
+          hasMore: shown < results.length, reset};
+      })().finally(() => { pending = null; });
+      return pending;
+    }
+
+    return {next};
   }
 
   async function savedData(ids) {
@@ -246,7 +317,7 @@
   // from a missing or corrupt copy via its R2 WebP, then the original JPEG.
   function recoverImage(img) {
     if (img.dataset.ffHot === '1') {
-      const kind = img.closest('.ff-feature__media') ? 'feature' : 'card';
+      const kind = img.closest('.ff-feature__media, .ff-article__frame') ? 'feature' : 'card';
       adaptImage(img, kind);
     } else {
       original(img);
@@ -412,5 +483,5 @@
     return link;
   }
 
-  window.FunFactsPages = { load, warm, suggest, savedData, moreData, adaptImage, nextSlug, featureData, byId, factUrl, search, scopedFacts, pick, fillFeature, card };
+  window.FunFactsPages = { load, warm, suggest, searchSession, savedData, moreData, adaptImage, nextSlug, featureData, byId, factUrl, search, scopedFacts, pick, fillFeature, card };
 }());
