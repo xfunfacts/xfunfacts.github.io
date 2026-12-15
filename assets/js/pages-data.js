@@ -130,14 +130,33 @@
     return !fast || loading ? load() : index('search').catch(load);
   }
 
-  function searchSession(query) {
+  function searchSession(query, options = {}) {
     query = String(query || '');
     // Search may show more than 16 buckets. Keep its verified promises with
     // this result set, without growing the shared Shuffle/Saved cache.
     const searchParts = new Map();
-    let data, results, shown = 0, complete = false, pending;
+    const searchImages = new Map();
+    let data, results, shown = 0, complete = false, pending, generation = 0;
+
+    function warmImage(fact, rank, current) {
+      if (options.warmImages !== true || rank >= 6 || current !== generation
+          || typeof Image !== 'function' || document.hidden) return;
+      // Use the same single WebP candidate as a rendered card. A speculative
+      // failure never starts a JPEG fallback or delays the result transaction.
+      const candidate = webp(imageSource(fact), 'card');
+      if (!candidate || searchImages.has(candidate) || searchImages.size >= 6) return;
+      try {
+        const probe = new Image();
+        probe.fetchPriority = 'high';
+        probe.decoding = 'async';
+        searchImages.set(candidate, probe);
+        probe.src = candidate;
+      } catch { /* Image warming is optional; verified data still renders. */ }
+    }
 
     async function fullResults() {
+      generation++;
+      searchImages.clear();
       const full = await load();
       data = full;
       results = search(full, query);
@@ -174,13 +193,15 @@
           facts = results.slice(shown, end);
         } else {
           try {
-            facts = await Promise.all(results.slice(shown, end).map(async row => {
+            const start = shown, current = generation;
+            facts = await Promise.all(results.slice(shown, end).map(async (row, offset) => {
               if (!byId(data).has(row.id)) throw new Error('Missing search identity');
               const fact = await details(data, row.id, searchParts);
               if (fact.slug !== row.slug || fact.title !== row.title) {
                 refresh = true;
                 throw new Error('Different search result');
               }
+              warmImage(fact, start + offset, current);
               return fact;
             }));
           } catch {
@@ -396,20 +417,80 @@
     return list;
   }
 
-  function setImage(img, fact, decorative) {
-    img.alt = decorative ? '' : fact.alt;
+  function imageSource(fact) {
     try {
       const url = new URL(fact.image);
       if (url.protocol === 'https:' || url.protocol === 'http:') {
-        adaptImage(img, decorative ? 'feature' : 'card', url.href);
-        img.src = url.href;
-        return;
+        return url.href;
       }
     } catch (error) {
       // Older articles can have no thumbnail.
     }
+    return '';
+  }
+
+  function setImage(img, fact, decorative) {
+    img.alt = decorative ? '' : fact.alt;
+    const src = imageSource(fact);
+    if (src) {
+      adaptImage(img, decorative ? 'feature' : 'card', src);
+      img.src = src;
+      return;
+    }
     original(img);
     img.removeAttribute('src');
+  }
+
+  function searchCardImages() {
+    if (typeof IntersectionObserver !== 'function') return null;
+    const pending = new Map();
+    const visible = rect => rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.right > 0
+      && rect.top < window.innerHeight && rect.left < window.innerWidth;
+    let observer;
+
+    function activate(img, high, nativeLoading = false) {
+      const fact = pending.get(img);
+      if (!fact) return;
+      pending.delete(img);
+      try { observer.unobserve(img); } catch { /* Loading must still proceed. */ }
+      img.dataset.ffSearchImage = 'active';
+      img.loading = nativeLoading ? 'lazy' : 'eager';
+      img.fetchPriority = nativeLoading ? 'low' : high ? 'high' : 'auto';
+      setImage(img, fact, false);
+    }
+
+    try {
+      observer = new IntersectionObserver(entries => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) activate(entry.target, visible(entry.boundingClientRect));
+        }
+      }, {rootMargin: '240px 0px', threshold: 0});
+    } catch { return null; }
+
+    return {
+      defer(img, fact) {
+        img.alt = fact.alt;
+        img.dataset.ffSearchImage = 'pending';
+        pending.set(img, fact);
+      },
+      observe(cards) {
+        // Read layout once after the whole ordered batch is attached. Visible
+        // pictures start immediately; distant cards retain text and links only.
+        const images = cards.flatMap(card => [...card.querySelectorAll('img[data-ff-search-image="pending"]')]);
+        const bounds = images.map(img => img.getBoundingClientRect());
+        images.forEach((img, i) => {
+          if (visible(bounds[i])) activate(img, true);
+          else {
+            try { observer.observe(img); }
+            catch { activate(img, false, true); }
+          }
+        });
+      },
+      reset() {
+        pending.clear();
+        try { observer.disconnect(); } catch { /* Stale callbacks have no pending image. */ }
+      }
+    };
   }
 
   function revealFeatureImage(event) {
@@ -461,7 +542,7 @@
 
   }
 
-  function card(data, fact, ranked = false) {
+  function card(data, fact, ranked = false, images = null) {
     const link = element('a', 'ff-card' + (fact.theme ? ' cat-' + fact.theme : ''));
     link.href = factUrl(fact.slug);
     link.dataset.ffCard = fact.id;
@@ -472,7 +553,8 @@
     image.loading = 'lazy';
     image.fetchPriority = 'low';
     image.decoding = 'async';
-    setImage(image, fact, false);
+    if (images) images.defer(image, fact);
+    else setImage(image, fact, false);
     media.append(image);
     const meta = element('span', 'ff-card__meta');
     if (ranked) meta.append(element('span', 'ff-card__num'));
@@ -483,5 +565,5 @@
     return link;
   }
 
-  window.FunFactsPages = { load, warm, suggest, searchSession, savedData, moreData, adaptImage, nextSlug, featureData, byId, factUrl, search, scopedFacts, pick, fillFeature, card };
+  window.FunFactsPages = { load, warm, suggest, searchSession, searchCardImages, savedData, moreData, adaptImage, nextSlug, featureData, byId, factUrl, search, scopedFacts, pick, fillFeature, card };
 }());

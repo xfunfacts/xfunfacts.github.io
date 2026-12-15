@@ -804,8 +804,9 @@ $(function () {
       var $status = $('[data-ff-search-status]').text('Searching…');
       var $more = $('[data-ff-search-more]');
       var pending = false, legacyShown = 0;
+      var images = pages.searchCardImages ? pages.searchCardImages() : null;
       // Keep working if an older cached data script is paired with this UI.
-      var session = pages.searchSession ? pages.searchSession(query) : {
+      var session = pages.searchSession ? pages.searchSession(query, {warmImages: true}) : {
         next: function () {
           return pages.load().then(function (data) {
             var results = pages.search(data, query);
@@ -822,9 +823,13 @@ $(function () {
         $results.attr('aria-busy', 'true');
         $more.prop('disabled', true).attr('aria-busy', 'true');
         session.next().then(function (data) {
-          var cards = data.facts.map(function (fact) { return pages.card(data, fact); });
-          if (data.reset) $results.empty();
+          if (data.reset) {
+            if (images) images.reset();
+            $results.empty();
+          }
+          var cards = data.facts.map(function (fact) { return pages.card(data, fact, false, images); });
           $results.append(cards);
+          if (images) images.observe(cards);
           $status.text(data.total ? data.total + ' results for “' + query + '”' :
             'No facts found for “' + query + '”.');
           $more.prop('hidden', !data.hasMore);
