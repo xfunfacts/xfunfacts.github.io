@@ -709,42 +709,154 @@ $(function () {
     if (event.key === SAVED_KEY || event.key === null) syncBookmarks();
   });
 
-  // Both actions use the fact selected at the time of the click.
+  // A single Share controller for the current fact, without network dependencies.
+  // Native targets decide the final layout of the text and URL fields.
+  var factShare = (function () {
+    var dialog, active, opener, busy = false, fallbackModal = false;
+    var targets = [
+      ['Facebook', function (f) { return 'https://www.facebook.com/sharer/sharer.php?u=' + enc(f.url); }],
+      ['X', function (f) { return 'https://twitter.com/intent/tweet?text=' + enc(f.title) + '&url=' + enc(f.url); }],
+      ['WhatsApp', function (f) { return 'https://wa.me/?text=' + enc(f.text); }],
+      ['Telegram', function (f) { return 'https://t.me/share/url?url=' + enc(f.url) + '&text=' + enc(f.title); }],
+      ['Reddit', function (f) { return 'https://www.reddit.com/submit?url=' + enc(f.url) + '&title=' + enc(f.title); }],
+      ['Email', function (f) { return 'mailto:?body=' + enc(f.text); }]
+    ];
+    function enc(value) { return encodeURIComponent(value); }
+
+    function selected(button) {
+      var $fact = $(button).closest('[data-ff-slug]');
+      var slug = $fact.attr('data-ff-slug');
+      if (!/^[a-z0-9][a-z0-9_-]*$/.test(slug || '')) return null;
+      var title = $fact.find('.ff-feature__title, .ff-article__title').first().text().trim();
+      if (!title) title = $fact.attr('data-ff-title') || '';
+      if (!title) return null;
+      var url = 'https://xfunfacts.github.io' + pages.factUrl(slug);
+      return { slug: slug, title: title, url: url, text: title + '\n' + url, $fact: $fact };
+    }
+    function stillCurrent(f) { return f.$fact.attr('data-ff-slug') === f.slug; }
+
+    function copy(f, full, $actions) {
+      var text = full ? f.text : f.url;
+      $actions.find('.ff-share-url').remove();
+      function manual() {
+        if (!stillCurrent(f) || ($actions.closest('dialog').length && !active)) return;
+        $actions.find('.ff-share-url').remove();
+        var $box = $('<textarea class="ff-share-url" rows="2" readonly></textarea>')
+          .attr('aria-label', full ? 'Fact title and link to copy' : 'Fact link to copy')
+          .val(text).appendTo($actions).trigger('focus');
+        $box[0].select();
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () {
+          if ($actions.closest('dialog').length) close();
+          showToast(full ? 'Title and link copied!' : 'Link copied!');
+        }, manual);
+      } else manual();
+    }
+
+    function close() {
+      if (!dialog || !active) return;
+      active = null;
+      if (fallbackModal) {
+        dialog.removeAttribute('open');
+        dialog.classList.remove('ff-share-dialog--fallback');
+        fallbackModal = false;
+      } else if (dialog.open) dialog.close();
+      if (opener && opener.isConnected) opener.focus();
+      opener = null;
+    }
+    function createDialog() {
+      dialog = document.createElement('dialog');
+      dialog.className = 'ff-share-dialog';
+      dialog.setAttribute('aria-labelledby', 'ff-share-heading');
+      dialog.setAttribute('aria-modal', 'true');
+      dialog.setAttribute('role', 'dialog');
+      dialog.innerHTML = '<div class="ff-share-panel"><div class="ff-share-header"><h2 id="ff-share-heading">Share this fact</h2>' +
+        '<button type="button" class="ff-share-close" aria-label="Close share dialog">&times;</button></div>' +
+        '<p class="ff-share-preview"><strong></strong><span></span></p><div class="ff-share-options"></div>' +
+        '<div class="ff-share-copy"><button type="button" class="ff-btn ff-btn--tint" data-share-copy="link">Copy link</button>' +
+        '<button type="button" class="ff-btn ff-btn--tint" data-share-copy="full">Copy title and link</button></div></div>';
+      var options = dialog.querySelector('.ff-share-options');
+      targets.forEach(function (target) {
+        var link = document.createElement('a');
+        link.className = 'ff-btn ff-btn--secondary';
+        link.textContent = target[0];
+        if (target[0] !== 'Email') { link.target = '_blank'; link.rel = 'noopener noreferrer'; }
+        options.appendChild(link);
+      });
+      dialog.querySelector('.ff-share-close').addEventListener('click', close);
+      dialog.addEventListener('cancel', function (event) { event.preventDefault(); close(); });
+      dialog.addEventListener('click', function (event) { if (event.target === dialog) close(); });
+      dialog.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape') { event.preventDefault(); close(); }
+        // Keep keyboard focus in the fallback even where showModal is unavailable.
+        if (event.key === 'Tab') {
+          var buttons = dialog.querySelectorAll('button, a[href], textarea');
+          var first = buttons[0], last = buttons[buttons.length - 1];
+          if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+          else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+        }
+      });
+      dialog.querySelectorAll('[data-share-copy]').forEach(function (button) {
+        button.addEventListener('click', function () {
+          if (active) copy(active, button.dataset.shareCopy === 'full', $(dialog.querySelector('.ff-share-copy')));
+        });
+      });
+      document.body.appendChild(dialog);
+    }
+    function open(f, button) {
+      if (!stillCurrent(f)) return;
+      if (!dialog) createDialog();
+      if (active) close();
+      active = f; opener = button;
+      dialog.querySelector('.ff-share-preview strong').textContent = f.title;
+      dialog.querySelector('.ff-share-preview span').textContent = f.url;
+      $(dialog).find('.ff-share-url').remove();
+      dialog.querySelectorAll('.ff-share-options a').forEach(function (link, i) { link.href = targets[i][1](f); });
+      if (typeof dialog.showModal === 'function') dialog.showModal();
+      else {
+        fallbackModal = true;
+        dialog.classList.add('ff-share-dialog--fallback');
+        dialog.setAttribute('open', '');
+      }
+      dialog.querySelector('.ff-share-close').focus();
+    }
+    function share(f, button) {
+      if (busy) return;
+      // Keep URL as a separate field so link-aware native targets can build
+      // their previews. The target controls how the two fields are formatted.
+      var payload = { text: f.title, url: f.url };
+      if (typeof navigator.share !== 'function') { open(f, button); return; }
+      try {
+        if (typeof navigator.canShare === 'function' && !navigator.canShare(payload)) { open(f, button); return; }
+        busy = true;
+        Promise.resolve(navigator.share(payload)).then(function () { busy = false; }, function (error) {
+          busy = false;
+          if (!error || error.name !== 'AbortError') open(f, button);
+        });
+      } catch (error) {
+        busy = false;
+        if (!error || error.name !== 'AbortError') open(f, button);
+      }
+    }
+    return { selected: selected, copy: copy, share: share };
+  }());
+
   $('[data-ff-share]').each(function () {
-    $('<button type="button" class="ff-btn ff-btn--tint" data-ff-copy aria-label="Copy fact link">' +
-      '<i class="ph-fill ph-link" aria-hidden="true"></i><span>Copy</span></button>').insertBefore(this);
+    if (!$(this).parent().find('[data-ff-copy]').length) {
+      $('<button type="button" class="ff-btn ff-btn--tint" data-ff-copy aria-label="Copy fact link">' +
+        '<i class="ph-fill ph-link" aria-hidden="true"></i><span>Copy</span></button>').insertBefore(this);
+    }
     $(this).attr('aria-label', 'Share fact title and link');
   });
 
   $(document).on('click', '[data-ff-copy], [data-ff-share]', function () {
-    var $button = $(this);
-    var $fact = $button.closest('[data-ff-slug]');
-    var slug = $fact.attr('data-ff-slug');
-    if (!slug) return;
-
-    var url = window.location.origin + pages.factUrl(slug);
-    var sharing = $button.is('[data-ff-share]');
-    var title = $fact.find('.ff-feature__title, .ff-article__title').first().text().trim();
-    var text = sharing ? title + '\n' + url : url;
-    var $actions = $button.parent();
+    var f = factShare.selected(this);
+    if (!f) return;
+    var $actions = $(this).parent();
     $actions.find('.ff-share-url').remove();
-
-    function showTextBox() {
-      if ($fact.attr('data-ff-slug') !== slug) return;
-      $actions.find('.ff-share-url').remove();
-      var $box = $('<textarea class="ff-share-url" rows="2" readonly></textarea>')
-        .attr('aria-label', sharing ? 'Fact title and link to copy' : 'Fact link to copy')
-        .val(text).appendTo($actions).trigger('focus');
-      $box[0].select();
-    }
-
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(function () {
-        showToast(sharing ? 'Title and link copied!' : 'Link copied!');
-      }, showTextBox);
-    } else {
-      showTextBox();
-    }
+    if ($(this).is('[data-ff-share]')) factShare.share(f, this);
+    else factShare.copy(f, false, $actions);
   });
 
   // ── Add unseen cards from the snapshot and reshuffle the displayed cards. ──

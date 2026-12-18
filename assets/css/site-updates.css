@@ -159,3 +159,68 @@
   .ff-feature__media[data-ff-pending]::after,
   .ff-feature[aria-busy="true"] [data-ff-shuffle]::after { animation: none; opacity: 1; }
 }
+
+/* B10 home controls: Shuffle retains its existing absolute position. */
+.ff-feature--home[data-ff-feature] .ff-buttons {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.ff-feature--home[data-ff-feature] .ff-buttons .ff-btn:not([data-ff-shuffle]) {
+  min-width: 0;
+  min-height: 50px;
+  height: auto;
+  padding: 6px 4px;
+  font-size: clamp(13px, 1.3vw, 16px);
+  gap: 4px;
+  white-space: normal;
+  text-align: center;
+}
+.ff-feature--home[data-ff-feature] .ff-buttons .ff-share-url { grid-column: 1 / -1; }
+@media (min-width: 768px) and (max-width: 1050px) {
+  .ff-feature--home[data-ff-feature] .ff-buttons .ff-btn i { display: none; }
+}
+@media (max-width: 767px) {
+  .ff-feature--home[data-ff-feature] .ff-buttons { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ff-feature--home[data-ff-feature] .ff-buttons .ff-btn:not([data-ff-shuffle]) { font-size: 15px; }
+}
+
+/* Lazy-created dialog; no external social SDKs or network requests on open. */
+.ff-share-dialog {
+  border: var(--border);
+  border-radius: var(--r-lg);
+  background: var(--ff-white);
+  color: var(--ff-ink);
+  box-shadow: var(--sh-lg);
+  padding: 0;
+  width: min(460px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  margin: auto;
+  overflow: auto;
+  font-family: var(--font-body);
+  z-index: 10000;
+}
+.ff-share-dialog:not([open]) { display: none; }
+.ff-share-dialog::backdrop { background: rgb(20 24 34 / 62%); }
+.ff-share-dialog--fallback {
+  position: fixed; inset: 0; height: max-content;
+  box-shadow: 0 0 0 100vmax rgb(20 24 34 / 62%), var(--sh-lg);
+}
+.ff-share-panel { padding: 20px; }
+.ff-share-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.ff-share-header h2 { margin: 0; font-size: 1.35rem; font-weight: 800; }
+.ff-share-close {
+  flex: none; width: 40px; height: 40px; border: var(--border); border-radius: 50%;
+  background: var(--ff-white); color: var(--ff-ink); font-size: 25px; line-height: 1; cursor: pointer;
+}
+.ff-share-preview {
+  margin: 16px 0; padding: 12px; border: var(--border); border-radius: var(--r-sm);
+  background: var(--ff-yellow-soft); overflow-wrap: anywhere;
+}
+.ff-share-preview strong, .ff-share-preview span { display: block; }
+.ff-share-preview span { margin-top: 5px; font-size: 13px; }
+.ff-share-options, .ff-share-copy { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.ff-share-copy { margin-top: 14px; }
+.ff-share-dialog .ff-btn { min-height: 46px; height: auto; padding: 8px; white-space: normal; text-align: center; font-size: 14px; }
+.ff-share-copy .ff-share-url { grid-column: 1 / -1; height: 65px; }
