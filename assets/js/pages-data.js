@@ -120,10 +120,10 @@
     return fact;
   }
 
-  async function nextSlug(scope, id, slug, history) {
-    const seen = new Set(history.map(item => item.i));
+  async function nextSlug(scope, id) {
     const data = !fast || loading ? await load() : await index('next').catch(load);
-    return pick(data, scope, id, seen)?.slug;
+    const plan = randomPlan(data, scope, id);
+    return plan && {slug: plan.fact.slug, plan};
   }
 
   function suggest() {
@@ -249,11 +249,16 @@
 
   // The For Kids intersection replaces its entire grid and requires full records.
   const needsGrid = scope => scope.includes(':') && document.querySelector('[data-ff-inplace="hub"]');
+  function fullPreview(data, scope, id) {
+    const plan = randomPlan(data, scope, id);
+    return {data, fact: plan?.fact, plan};
+  }
+
   async function preview(scope, id) {
     const data = await index('ids');
-    const selected = pick(data, scope, id) || scopedFacts(data, scope)[0];
-    const facts = selected ? [await details(data, selected.id)] : [];
-    return {topics: data.topics, facts};
+    const plan = randomPlan(data, scope, id);
+    const fact = plan && await details(data, plan.fact.id);
+    return {data: {topics: data.topics, facts: fact ? [fact] : []}, fact, plan};
   }
 
   function prepare(scope, id, currentImage) {
@@ -261,13 +266,13 @@
     const entry = {scope, id, promise: preview(scope, id)};
     staged = entry;
     entry.promise.then(data => {
-      if (staged !== entry || !data.facts.length || document.hidden) return;
+      if (staged !== entry || !data.fact || document.hidden) return;
       const warmImage = () => {
         if (staged !== entry || document.hidden) return;
         const probe = new Image();
         probe.fetchPriority = 'low';
         imageProbe = probe;
-        probe.src = webp(data.facts[0].image, 'feature') || data.facts[0].image;
+        probe.src = webp(data.fact.image, 'feature') || data.fact.image;
       };
       // A small metadata request can overlap the current picture, but the
       // next picture must not compete with the one the reader is waiting for.
@@ -292,12 +297,15 @@
     staged = null;
     if (imageProbe && !imageProbe.complete && cached?.scope !== scope) imageProbe.removeAttribute('src');
     imageProbe = null;
-    if (!fast || loading || needsGrid(scope)) return load();
-    id = Number(id || document.querySelector('[data-ff-feature]')?.dataset.ffId);
+    id = Number(id);
+    if (!fast || loading || needsGrid(scope)) return fullPreview(await load(), scope, id);
     try {
-      if (cached && cached.scope === scope && cached.id === id) return await cached.promise;
+      if (cached && cached.scope === scope && cached.id === id) {
+        const result = await cached.promise;
+        if (!result.plan || randomValid(result.plan)) return result;
+      }
       return await preview(scope, id);
-    } catch { return load(); }
+    } catch { return fullPreview(await load(), scope, id); }
   }
 
   function schedulePreview(feature, scope, img, interacted) {
@@ -386,18 +394,48 @@
     return index.get(scope);
   }
 
-  function pick(data, scope, excluded, seen) {
-    const pool = scopedFacts(data, scope);
-    const id = Number(excluded);
+  // One shared cycle per normalized scope. Planning is read-only: warming
+  // data or images, cancelled requests and abandoned prefetches never draw.
+  const cyclePrefix = 'ff_random_cycle_v1:';
+  const cycleMemory = new Map(), cycleVolatile = new Set();
+  function scopeKey(scope) {
+    return [...new Set(String(scope || 'all').split(':').filter(s => s && s !== 'all'))].sort().join(':') || 'all';
+  }
+  function readCycle(key) {
+    if (cycleVolatile.has(key)) return cycleMemory.get(key) || null;
+    try { return localStorage.getItem(key); }
+    catch { return cycleMemory.get(key) || null; }
+  }
+  function randomPlan(data, scope, current) {
+    const pool = scopedFacts(data, scopeKey(scope));
     if (!pool.length) return;
-    // Uniform selection without allocating filtered lists on each shuffle.
-    const index = Math.floor(Math.random() * pool.length);
-    const candidate = pool[index];
-    if (candidate.id !== id && !seen?.has(candidate.id)) return candidate;
-    const available = pool.filter(fact => fact.id !== id);
-    const unread = seen?.size ? available.filter(fact => !seen.has(fact.id)) : [];
-    const choices = unread.length ? unread : available;
-    return choices[Math.floor(Math.random() * choices.length)];
+    const key = cyclePrefix + scopeKey(scope);
+    const before = readCycle(key);
+    let old;
+    try { old = JSON.parse(before); } catch { /* damaged state starts over */ }
+    const eligible = new Set(pool.map(f => f.id));
+    const seen = new Set(Array.isArray(old?.seen) ? old.seen.filter(id => eligible.has(id)) : []);
+    const id = Number(current), last = old?.last;
+    if (eligible.has(id)) seen.add(id);
+    // New/removed facts are reconciled against the current authoritative pool.
+    let choices = pool.filter(f => !seen.has(f.id));
+    if (!choices.length) {
+      seen.clear();
+      choices = pool.filter(f => f.id !== last && f.id !== id);
+      if (!choices.length) choices = pool.filter(f => f.id !== last);
+      if (!choices.length) choices = pool;
+    }
+    const fact = choices[Math.floor(Math.random() * choices.length)];
+    seen.add(fact.id);
+    return {key, before, fact, after: JSON.stringify({seen: [...seen], last: fact.id})};
+  }
+  function randomValid(plan) { return readCycle(plan.key) === plan.before; }
+  function commitRandom(plan) {
+    if (!plan || !randomValid(plan)) return false;
+    cycleMemory.set(plan.key, plan.after);
+    try { localStorage.setItem(plan.key, plan.after); cycleVolatile.delete(plan.key); }
+    catch { cycleVolatile.add(plan.key); /* Storage unavailable; document-only progress. */ }
+    return true;
   }
 
   function element(tag, className, text) {
@@ -565,5 +603,5 @@
     return link;
   }
 
-  window.FunFactsPages = { load, warm, suggest, searchSession, searchCardImages, savedData, moreData, adaptImage, nextSlug, featureData, byId, factUrl, search, scopedFacts, pick, fillFeature, card };
+  window.FunFactsPages = { load, warm, suggest, searchSession, searchCardImages, savedData, moreData, adaptImage, nextSlug, featureData, byId, factUrl, search, scopedFacts, randomPlan, randomValid, commitRandom, fillFeature, card };
 }());

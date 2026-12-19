@@ -338,20 +338,25 @@ $(function () {
     kidsList = replacement;
   }
 
-  function swapFeature(selection, updateUrl) {
+  function swapFeature(selection, updateUrl, initialDraw) {
     clearTimeout(warmTimer);
     var request = ++revision;
     requestedScope = selection;
     $feature.attr('aria-busy', 'true');
-    var source = pages.featureData ? pages.featureData(selection, $feature.attr('data-ff-slug'), $feature.attr('data-ff-id')) : pages.load();
-    source.then(function (data) {
+    var currentId = $feature.attr('data-ff-id');
+    // The Random page's static fallback is hidden during its initial draw.
+    // A visible starting card counts when the reader requests another fact.
+    var source = pages.featureData(selection, $feature.attr('data-ff-slug'), initialDraw ? null : currentId);
+    source.then(function (result) {
       if (request !== revision) return;
-      var currentId = $feature.attr('data-ff-id');
-      var fact = pages.pick(data, selection, currentId);
-      // A filter with one article can already be showing that article.
-      if (!fact) fact = pages.scopedFacts(data, selection)[0];
+      var data = result.data, fact = result.fact;
       if (!fact) {
         showToast('There are no facts in this selection.');
+        return;
+      }
+      // A different tab may have drawn while a verified detail was loading.
+      if (!pages.commitRandom(result.plan)) {
+        swapFeature(selection, updateUrl, initialDraw);
         return;
       }
       pages.fillFeature($feature[0], data, fact, selection, !!updateUrl);
@@ -404,7 +409,7 @@ $(function () {
         $feature.attr('data-ff-initial', '');
         setTimeout(function () { $feature.removeAttr('data-ff-initial'); }, 8000);
       }
-      swapFeature(initial ? initial.dataset.ffScope : requestedScope);
+      swapFeature(initial ? initial.dataset.ffScope : requestedScope, false, document.documentElement.classList.contains('ff-picking'));
     } else {
       $feature.attr('data-ff-scope', requestedScope);
       saveScope(requestedScope);
@@ -417,13 +422,26 @@ $(function () {
   $(document).on('click', '[data-ff-shuffle]', function (event) {
     if (!$feature.length) return;
     event.preventDefault();
-    swapFeature(requestedScope, true);
+    if ($feature.attr('aria-busy') !== 'true') swapFeature(requestedScope, true);
   });
 
   $(document).on('click', '.ff-chip[data-ff-inplace]', function (event) {
     if (!$feature.length || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     if (this.dataset.ffScope !== requestedScope) swapFeature(this.dataset.ffScope, true);
+  });
+
+  // Unmodified Space on the page invokes the same controls as a click.
+  document.addEventListener('keydown', function (event) {
+    if (event.code !== 'Space' && event.key !== ' ') return;
+    if (event.defaultPrevented || event.repeat || event.isComposing || event.altKey ||
+        event.ctrlKey || event.metaKey || event.shiftKey ||
+        document.querySelector('dialog[open]') ||
+        event.target.closest?.('input,textarea,select,button,a,[contenteditable]:not([contenteditable="false"]),[role="button"],[role="textbox"],[role="combobox"],[role="slider"]')) return;
+    var control = document.querySelector('[data-ff-feature] [data-ff-shuffle], [data-ff-next]');
+    if (!control || !control.getClientRects().length || control.disabled) return;
+    event.preventDefault();
+    control.click();
   });
 
   // Warm the shared request on intent. A cold visit to an article, home
@@ -526,14 +544,13 @@ $(function () {
         nextTimer = setTimeout(function () {
           if (!allowed()) return;
           observer.disconnect();
-          var history = readHistory() || [];
           var savedScope = scope;
           pages.warm(savedScope, 'next').then(function () {
             if (!allowed()) return;
-            return pages.nextSlug(savedScope, factId, $fact.attr('data-ff-slug'), history);
-          }).then(function (slug) {
-            if (slug && !nextLink.hasAttribute('aria-busy') && hint(pages.factUrl(slug))) {
-              stagedNext = {slug: slug, scope: savedScope, count: history.length, last: history[history.length - 1]?.t};
+            return pages.nextSlug(savedScope, factId);
+          }).then(function (result) {
+            if (result && !nextLink.hasAttribute('aria-busy') && hint(pages.factUrl(result.slug))) {
+              stagedNext = {result: result, scope: savedScope};
             }
           }).catch(function () {});
         }, 300);
@@ -568,25 +585,22 @@ $(function () {
     $link.attr('aria-busy', 'true');
     nextUnlock = setTimeout(unlockNext, 12000);
     var id = idOf(this);
-    var history = readHistory() || [];
-    var slug = $fact.attr('data-ff-slug');
     var prepared = stagedNext;
     stagedNext = null;
-    var sameHistory = prepared && prepared.scope === scope && prepared.count === history.length &&
-      prepared.last === history[history.length - 1]?.t;
-    var next = sameHistory ? Promise.resolve(prepared.slug) :
-      pages.nextSlug ? pages.nextSlug(scope, id, slug, history) :
-      pages.load().then(function (data) {
-        return pages.pick(data, scope, id, new Set(history.map(function (f) { return f.i; })))?.slug;
-      });
-    next.then(function (target) {
-      if (target) window.location.href = pages.factUrl(target);
-      else {
+    function choose(result) {
+      if (!result) {
         unlockNext();
-        showToast('There are no other facts in this selection.');
+        showToast('There are no facts in this selection.');
+      } else if (!pages.commitRandom(result.plan)) {
+        return pages.nextSlug(scope, id).then(choose);
+      } else {
+        window.location.href = pages.factUrl(result.slug);
       }
-    }).catch(function () {
-      window.location.href = $link.attr('href');
+    }
+    var valid = prepared && prepared.scope === scope && pages.randomValid(prepared.result.plan);
+    (valid ? Promise.resolve(prepared.result) : pages.nextSlug(scope, id)).then(choose).catch(function () {
+      unlockNext();
+      showToast("Couldn't load the fact index. Try again.");
     });
   });
 
