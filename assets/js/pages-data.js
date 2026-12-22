@@ -308,6 +308,45 @@
     } catch { return fullPreview(await load(), scope, id); }
   }
 
+  // B14 uses the same release-bound lightweight index and detail buckets,
+  // without planning or committing a B12 draw.
+  function dailyFact(data, day) {
+    const pool = data.facts;
+    if (!pool.length) return;
+    const parity = ((day % 2) + 2) % 2;
+    const eligible = pool.filter(f => f.id % 2 === parity);
+    if (!eligible.length || !pool.some(f => f.id % 2 !== parity)) {
+      const ordered = [...pool].sort((a, b) => a.id - b.id);
+      return ordered[((day % ordered.length) + ordered.length) % ordered.length];
+    }
+    // Opposite ID parity on adjacent UTC days guarantees distinct picks.
+    // A mixed hash ranks IDs without relying on catalog order.
+    const score = id => {
+      let x = Math.imul(id ^ Math.imul(day, 0x9e3779b1), 0x85ebca6b);
+      x = Math.imul(x ^ (x >>> 16), 0xc2b2ae35);
+      return (x ^ (x >>> 13)) >>> 0;
+    };
+    return eligible.reduce((best, f) => score(f.id) > score(best.id) ||
+      (score(f.id) === score(best.id) && f.id < best.id) ? f : best);
+  }
+
+  async function homeFact(day, rememberedId) {
+    function result(data) {
+      const remembered = byId(data).get(rememberedId);
+      return {data, fact: remembered || dailyFact(data, day), restored: !!remembered};
+    }
+    if (fast && !loading) {
+      try {
+        const data = await index('ids');
+        const selected = result(data);
+        if (!selected.fact) return selected;
+        const fact = await details(data, selected.fact.id);
+        return {data: {topics: data.topics, facts: [fact]}, fact, restored: selected.restored};
+      } catch { /* Use the authoritative full catalog on a release mismatch. */ }
+    }
+    return result(await load());
+  }
+
   function schedulePreview(feature, scope, img, interacted) {
     if (!fast || economical || loading || needsGrid(scope) ||
         (!interacted && !document.querySelector('[data-ff-inplace="random"]'))) return;
@@ -603,5 +642,5 @@
     return link;
   }
 
-  window.FunFactsPages = { load, warm, suggest, searchSession, searchCardImages, savedData, moreData, adaptImage, nextSlug, featureData, byId, factUrl, search, scopedFacts, randomPlan, randomValid, commitRandom, fillFeature, card };
+  window.FunFactsPages = { load, warm, suggest, searchSession, searchCardImages, savedData, moreData, adaptImage, nextSlug, featureData, dailyFact, homeFact, byId, factUrl, search, scopedFacts, randomPlan, randomValid, commitRandom, fillFeature, card };
 }());

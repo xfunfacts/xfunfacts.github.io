@@ -224,3 +224,14 @@
 .ff-share-copy { margin-top: 14px; }
 .ff-share-dialog .ff-btn { min-height: 46px; height: auto; padding: 8px; white-space: normal; text-align: center; font-size: 14px; }
 .ff-share-copy .ff-share-url { grid-column: 1 / -1; height: 65px; }
+
+/* B14: one home feature; keep the yellow Shuffle in its original position. */
+.ff-feature--home[data-ff-home-mode="random"] .ff-tags { min-height: 84px; }
+.ff-feature--home [data-ff-back-daily] {
+  position: absolute; inset-block-start: 60px; inset-inline-end: 0;
+  width: var(--shuffle-width); padding: 0; border: 0; background: none;
+  color: var(--ff-ink); font: inherit; font-size: 11px; line-height: 1.2;
+  text-decoration: underline; cursor: pointer; text-align: center;
+}
+.ff-feature--home [data-ff-back-daily][hidden] { display: none; }
+.ff-feature--home .ff-feature__sticker time { font-size: .8em; }

@@ -314,6 +314,62 @@ $(function () {
   var selectedChip = chips.find(function (chip) { return chip.hasAttribute('aria-current'); });
   var requestedScope = $feature.attr('data-ff-scope') || 'all';
   var revision = 0;
+  var home = $feature.hasClass('ff-feature--home');
+  var homeKey = 'ff_home_daily_v1';
+  var homeDay = null, homeMode = null, midnightTimer;
+  var $back;
+  function utcDay() { return Math.floor(Date.now() / 86400000); }
+  function homeState(day) {
+    try {
+      var state = JSON.parse(localStorage.getItem(homeKey));
+      return state && state.day === day ? state : null;
+    } catch (e) { return null; }
+  }
+  function setHomeMode(mode, day) {
+    homeDay = day;
+    homeMode = mode;
+    var daily = mode === 'daily';
+    var label = daily ? 'Fact of the Day' : 'Random Fun Fact';
+    var $sticker = $feature.find('.ff-feature__sticker');
+    $sticker.text(label);
+    if (daily) {
+      var date = new Date(day * 86400000);
+      var dateLabel = date.toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC'});
+      $('<time>').attr('datetime', date.toISOString().slice(0, 10)).text(' · ' + dateLabel).appendTo($sticker);
+    }
+    $feature.attr('aria-label', label).attr('data-ff-home-mode', mode);
+    $back.prop('hidden', daily);
+    try {
+      localStorage.setItem(homeKey, JSON.stringify({day: day, mode: mode, id: Number($feature.attr('data-ff-id'))}));
+    } catch (e) {}
+  }
+  function showHome(day, restore) {
+    clearTimeout(warmTimer);
+    var request = ++revision;
+    var state = restore ? homeState(day) : null;
+    var id = state && state.mode === 'random' ? state.id : null;
+    $feature.attr('aria-busy', 'true');
+    pages.homeFact(day, id).then(function (result) {
+      if (request !== revision) return;
+      if (utcDay() !== day) { showHome(utcDay(), true); return; }
+      if (!result.fact) return;
+      var currentId = $feature.attr('data-ff-id');
+      pages.fillFeature($feature[0], result.data, result.fact, 'all');
+      if (String(result.fact.id) !== currentId) $feature.find('.ff-share-url').remove();
+      setHomeMode(result.restored ? 'random' : 'daily', day);
+      renderSaved();
+    }).catch(function () {
+      if (request === revision) showToast("Couldn't load the daily fact. Try again.");
+    }).finally(function () {
+      if (request === revision) $feature.removeAttr('aria-busy');
+    });
+  }
+  function checkHomeDay() {
+    var day = utcDay();
+    if (homeDay !== day && $feature.attr('aria-busy') !== 'true') showHome(day, true);
+    clearTimeout(midnightTimer);
+    midnightTimer = setTimeout(checkHomeDay, (day + 1) * 86400000 - Date.now() + 50);
+  }
   var kidsList = document.querySelector('.ff-chip[data-ff-inplace="hub"]')
     ? document.querySelector('section[aria-labelledby="ff-grid-title"]') : null;
   var originalKidsList;
@@ -344,11 +400,13 @@ $(function () {
     requestedScope = selection;
     $feature.attr('aria-busy', 'true');
     var currentId = $feature.attr('data-ff-id');
+    var drawDay = home ? utcDay() : null;
     // The Random page's static fallback is hidden during its initial draw.
     // A visible starting card counts when the reader requests another fact.
     var source = pages.featureData(selection, $feature.attr('data-ff-slug'), initialDraw ? null : currentId);
     source.then(function (result) {
       if (request !== revision) return;
+      if (home && utcDay() !== drawDay) { showHome(utcDay(), true); return; }
       var data = result.data, fact = result.fact;
       if (!fact) {
         showToast('There are no facts in this selection.');
@@ -376,6 +434,7 @@ $(function () {
         window.history.replaceState(null, '', url);
       }
       saveScope(selection);
+      if (home) setHomeMode('random', drawDay);
       // Counters and reading history are unchanged when a preview changes.
       renderSaved();
       if (kidsList) markRead();
@@ -401,7 +460,22 @@ $(function () {
     });
     // The generated card already matches the catalog. Only the dedicated
     // Random route and explicit filter deep links need an initial draw.
-    if (initial || document.querySelector('[data-ff-inplace="random"]')) {
+    if (home) {
+      $back = $('<button type="button" data-ff-back-daily hidden>Back to Fact of the Day</button>');
+      $feature.find('[data-ff-shuffle]').after($back);
+      $back.on('click', function () {
+        if ($feature.attr('aria-busy') !== 'true') showHome(utcDay(), false);
+      });
+      $feature.attr('data-ff-scope', 'all');
+      saveScope('all');
+      checkHomeDay();
+      window.addEventListener('pageshow', function (event) {
+        if (event.persisted) checkHomeDay();
+      });
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) checkHomeDay();
+      });
+    } else if (initial || document.querySelector('[data-ff-inplace="random"]')) {
       // The HTML watchdog reveals the static JPEG at 4s if scripts fail.
       // Once data is in flight, allow the 4.5s index timeout and catalog
       // recovery to settle first. Still reveal the fallback if both stall.
