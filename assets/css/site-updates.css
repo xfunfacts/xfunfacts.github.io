@@ -365,3 +365,21 @@ html[data-ff-theme=dark] { --ff-border:#64748b; }
 .ff-theme-moon {
   --ff-theme-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='black' d='M20.9 13.4A9.1 9.1 0 0 1 10.6 3.1 9.2 9.2 0 1 0 20.9 13.4Z'/%3E%3C/svg%3E");
 }
+
+/* B17 mobile: keep the Saved label entirely inside its header button. */
+@media (max-width:759.98px) {
+  .ff-header__actions .ff-header-saved {
+    gap:1px;
+    padding:0 2px;
+    -webkit-text-size-adjust:100%;
+    text-size-adjust:100%;
+  }
+  .ff-header-saved > i { font-size:17px; line-height:19px; flex:none; }
+  .ff-header-saved > span {
+    font-size:10px; line-height:12px; letter-spacing:-.15px;
+    font-weight:700; white-space:nowrap; flex:none;
+  }
+}
+@media (max-width:360px) {
+  .ff-header-saved > span { font-size:9px; line-height:11px; }
+}
