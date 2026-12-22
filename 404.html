@@ -1,2 +1,35 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Page not found | xFunFacts</title><meta name="robots" content="noindex,follow"><link rel="canonical" href="https://xfunfacts.github.io/404.html"></head><body><main><h1>Page not found</h1><p><a href="/">xFunFacts home</a> · <a href="/random-fun-facts/">Random fun facts</a></p></main><script src="/vendor/legacy/js/vendor/jquery.min.js" defer></script><script src="/vendor/legacy/js/vendor/bootstrap.bundle.min.js" defer></script><script src="/assets/js/pages-data.js?v=fast5" defer></script><script src="/assets/js/script.js?v=fast5" defer></script></body></html>
+<html lang="en"><head><meta charset="utf-8"><style data-ff-theme-first-paint="">html{color-scheme:light}html[data-ff-theme=dark]{background:#111827;color-scheme:dark}</style><script data-ff-theme-init="">(function(){
+  var root=document.documentElement,key='xfunfacts:theme',media=window.matchMedia('(prefers-color-scheme: dark)'),mode='system';
+  function read(){try{return localStorage.getItem(key)}catch(e){return null}}
+  function valid(v){return v==='light'||v==='dark'||v==='system'}
+  function apply(v){
+    mode=valid(v)?v:'system';
+    var dark=mode==='dark'||(mode==='system'&&media.matches);
+    root.dataset.ffTheme=dark?'dark':'light';
+    root.dataset.ffThemeMode=mode;
+    var meta=document.querySelector('meta[name="theme-color"]');
+    if(meta)meta.content=dark?'#111827':'#fff8ec';
+    var inputs=document.querySelectorAll('[data-ff-theme-control] input');
+    for(var i=0;i<inputs.length;i++)inputs[i].checked=inputs[i].value===mode;
+  }
+  apply(read());
+  if(media.addEventListener)media.addEventListener('change',function(){if(mode==='system')apply(mode)});
+  else if(media.addListener)media.addListener(function(){if(mode==='system')apply(mode)});
+  window.addEventListener('storage',function(e){if(e.key===key||e.key===null)apply(read())});
+  window.addEventListener('pageshow',function(){var saved=read();apply(valid(saved)?saved:mode)});
+  document.addEventListener('DOMContentLoaded',function(){
+    apply(mode);
+    var control=document.querySelector('[data-ff-theme-control]');
+    if(!control)return;
+    var summary=control.querySelector('summary');
+    control.addEventListener('change',function(e){
+      if(e.target.name!=='ff-color-mode'||!valid(e.target.value))return;
+      apply(e.target.value);
+      try{localStorage.setItem(key,mode)}catch(e){}
+      control.open=false;summary.focus();
+    });
+    document.addEventListener('click',function(e){if(control.open&&!control.contains(e.target))control.open=false});
+    control.addEventListener('keydown',function(e){if(e.key==='Escape'&&control.open){control.open=false;summary.focus()}});
+  });
+})();</script><meta name="viewport" content="width=device-width,initial-scale=1"><title>Page not found | xFunFacts</title><meta name="robots" content="noindex,follow"><link rel="canonical" href="https://xfunfacts.github.io/404.html"></head><body><main><h1>Page not found</h1><p><a href="/">xFunFacts home</a> · <a href="/random-fun-facts/">Random fun facts</a></p></main><script src="/vendor/legacy/js/vendor/jquery.min.js" defer></script><script src="/vendor/legacy/js/vendor/bootstrap.bundle.min.js" defer></script><script src="/assets/js/pages-data.js?v=fast5" defer></script><script src="/assets/js/script.js?v=fast5" defer></script></body></html>

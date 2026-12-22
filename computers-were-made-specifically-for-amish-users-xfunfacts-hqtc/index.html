@@ -1,6 +1,39 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="UTF-8"><title>
+<head><meta charset="UTF-8"><style data-ff-theme-first-paint="">html{color-scheme:light}html[data-ff-theme=dark]{background:#111827;color-scheme:dark}</style><script data-ff-theme-init="">(function(){
+  var root=document.documentElement,key='xfunfacts:theme',media=window.matchMedia('(prefers-color-scheme: dark)'),mode='system';
+  function read(){try{return localStorage.getItem(key)}catch(e){return null}}
+  function valid(v){return v==='light'||v==='dark'||v==='system'}
+  function apply(v){
+    mode=valid(v)?v:'system';
+    var dark=mode==='dark'||(mode==='system'&&media.matches);
+    root.dataset.ffTheme=dark?'dark':'light';
+    root.dataset.ffThemeMode=mode;
+    var meta=document.querySelector('meta[name="theme-color"]');
+    if(meta)meta.content=dark?'#111827':'#fff8ec';
+    var inputs=document.querySelectorAll('[data-ff-theme-control] input');
+    for(var i=0;i<inputs.length;i++)inputs[i].checked=inputs[i].value===mode;
+  }
+  apply(read());
+  if(media.addEventListener)media.addEventListener('change',function(){if(mode==='system')apply(mode)});
+  else if(media.addListener)media.addListener(function(){if(mode==='system')apply(mode)});
+  window.addEventListener('storage',function(e){if(e.key===key||e.key===null)apply(read())});
+  window.addEventListener('pageshow',function(){var saved=read();apply(valid(saved)?saved:mode)});
+  document.addEventListener('DOMContentLoaded',function(){
+    apply(mode);
+    var control=document.querySelector('[data-ff-theme-control]');
+    if(!control)return;
+    var summary=control.querySelector('summary');
+    control.addEventListener('change',function(e){
+      if(e.target.name!=='ff-color-mode'||!valid(e.target.value))return;
+      apply(e.target.value);
+      try{localStorage.setItem(key,mode)}catch(e){}
+      control.open=false;summary.focus();
+    });
+    document.addEventListener('click',function(e){if(control.open&&!control.contains(e.target))control.open=false});
+    control.addEventListener('keydown',function(e){if(e.key==='Escape'&&control.open){control.open=false;summary.focus()}});
+  });
+})();</script><title>
 	Computers Were Made Specifically for Amish Users xFunFacts
 </title><meta name="google" content="notranslate"><link rel="icon" type="image/png" sizes="32x32" href="/vendor/legacy/images/favicon-32.png"><link rel="icon" type="image/png" sizes="16x16" href="/vendor/legacy/images/favicon-16.png"><meta name="theme-color" content="#fff8ec"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="Fun Facts"><link rel="apple-touch-icon" sizes="180x180" href="/vendor/legacy/images/apple-touch-icon-180.png">
         
@@ -36,7 +69,7 @@
 <meta name="twitter:title" content="Computers Were Made Specifically for Amish Users xFunFacts">
 <meta name="twitter:description" content="[xFunFacts] Special computers have been designed specifically for Amish communities with no internet, music, or video. Their limited features reflect traditional Amish values.">
 <meta name="twitter:image" content="https://pub-82afb490cd114e2db1c2a5d223b8eab8.r2.dev/images/d6ab80853476f44a1b23148bc92319428b3e87780e1c76e9e9cd54463cb5b2a8/computers-were-made-specifically-for-amish-users-xfunfacts-hqtc.jpg">
-<link rel="preload" as="image" href="https://pub-82afb490cd114e2db1c2a5d223b8eab8.r2.dev/images/d6ab80853476f44a1b23148bc92319428b3e87780e1c76e9e9cd54463cb5b2a8/computers-were-made-specifically-for-amish-users-xfunfacts-hqtc.jpg" fetchpriority="high" imagesrcset="https://pub-82afb490cd114e2db1c2a5d223b8eab8.r2.dev/web/v1/d6ab80853476f44a1b23148bc92319428b3e87780e1c76e9e9cd54463cb5b2a8/1024.webp 1024w, https://pub-82afb490cd114e2db1c2a5d223b8eab8.r2.dev/images/d6ab80853476f44a1b23148bc92319428b3e87780e1c76e9e9cd54463cb5b2a8/computers-were-made-specifically-for-amish-users-xfunfacts-hqtc.jpg 1536w" imagesizes="(max-width: 639.98px) calc(100vw - clamp(32px, 8vw, 80px) - 4px), (max-width: 1023.98px) calc(100vw - clamp(32px, 8vw, 80px) - clamp(40px, 6.8vw, 88px) - 8px), 720px"><meta name="description" content="[xFunFacts] Special computers have been designed specifically for Amish communities with no internet, music, or video. Their limited features reflect traditional Amish values."><meta name="keywords" content="Computers Were Made Specifically for Amish Users xFunFacts"><link rel="canonical" href="https://xfunfacts.github.io/computers-were-made-specifically-for-amish-users-xfunfacts-hqtc/"><link rel="stylesheet" href="/assets/css/saved.css"><link rel="stylesheet" href="/assets/css/site-updates.css?v=b10"><style data-ff-collections-nav>@media(min-width:851px) and (max-width:1170px){.ff-header__bar{gap:12px}.ff-nav{gap:3px}.ff-nav__link{padding-inline:8px;font-size:14px}}@media(min-width:760px) and (max-width:850px){.ff-header .ff-nav{display:none}.ff-icon-btn--menu{display:grid}.ff-menu:not([hidden]){display:block!important}}@media(max-width:360px){.ff-header__bar{gap:6px}.ff-logo{gap:6px}.ff-logo__word{font-size:16px}.ff-logo__tile{width:34px;height:34px}.ff-header__actions .ff-icon-btn{width:35px;height:40px}} </style><style id="ff-sources-style">.ff-article .ff-article__sources {
+<link rel="preload" as="image" href="https://pub-82afb490cd114e2db1c2a5d223b8eab8.r2.dev/images/d6ab80853476f44a1b23148bc92319428b3e87780e1c76e9e9cd54463cb5b2a8/computers-were-made-specifically-for-amish-users-xfunfacts-hqtc.jpg" fetchpriority="high" imagesrcset="https://pub-82afb490cd114e2db1c2a5d223b8eab8.r2.dev/web/v1/d6ab80853476f44a1b23148bc92319428b3e87780e1c76e9e9cd54463cb5b2a8/1024.webp 1024w, https://pub-82afb490cd114e2db1c2a5d223b8eab8.r2.dev/images/d6ab80853476f44a1b23148bc92319428b3e87780e1c76e9e9cd54463cb5b2a8/computers-were-made-specifically-for-amish-users-xfunfacts-hqtc.jpg 1536w" imagesizes="(max-width: 639.98px) calc(100vw - clamp(32px, 8vw, 80px) - 4px), (max-width: 1023.98px) calc(100vw - clamp(32px, 8vw, 80px) - clamp(40px, 6.8vw, 88px) - 8px), 720px"><meta name="description" content="[xFunFacts] Special computers have been designed specifically for Amish communities with no internet, music, or video. Their limited features reflect traditional Amish values."><meta name="keywords" content="Computers Were Made Specifically for Amish Users xFunFacts"><link rel="canonical" href="https://xfunfacts.github.io/computers-were-made-specifically-for-amish-users-xfunfacts-hqtc/"><link rel="stylesheet" href="/assets/css/saved.css"><link rel="stylesheet" href="/assets/css/site-updates.css?v=b17"><style data-ff-collections-nav>@media(min-width:851px) and (max-width:1170px){.ff-header__bar{gap:12px}.ff-nav{gap:3px}.ff-nav__link{padding-inline:8px;font-size:14px}}@media(min-width:760px) and (max-width:850px){.ff-header .ff-nav{display:none}.ff-icon-btn--menu{display:grid}.ff-menu:not([hidden]){display:block!important}}@media(max-width:360px){.ff-header__bar{gap:6px}.ff-logo{gap:6px}.ff-logo__word{font-size:16px}.ff-logo__tile{width:34px;height:34px}.ff-header__actions .ff-icon-btn{width:35px;height:40px}} </style><style id="ff-sources-style">.ff-article .ff-article__sources {
   margin-block-start: 2rem;
   padding-block-start: 1.25rem;
   border-block-start: 1px solid rgba(23, 27, 56, .18);
@@ -139,7 +172,7 @@
                 <input id="globalSearch" class="ff-search__input" type="search" name="q" placeholder="Search fun facts…" aria-label="Search fun facts" autocomplete="off" value="">
                 <div id="searchSuggest" class="search-suggest"></div>
             </form>
-            <div class="ff-header__actions">
+            <details class="ff-theme-control" data-ff-theme-control=""><summary class="ff-icon-btn ff-theme-trigger" aria-label="Color mode" title="Color mode"><i class="ph-fill ph-sun ff-theme-sun" aria-hidden="true"></i><i class="ph-fill ph-moon ff-theme-moon" aria-hidden="true"></i></summary><fieldset class="ff-theme-panel"><legend class="ff-theme-legend">Color mode</legend><label><input type="radio" name="ff-color-mode" value="light"><span>Light Mode</span></label><label><input type="radio" name="ff-color-mode" value="dark"><span>Dark Mode</span></label><label><input type="radio" name="ff-color-mode" value="system" checked><span>System Default</span></label></fieldset></details><div class="ff-header__actions">
                 <a class="ff-icon-btn ff-header-saved" href="/saved/" aria-label="Saved facts"><i class="ph-fill ph-heart" aria-hidden="true"></i><span>Saved</span></a><button type="button" class="ff-icon-btn" aria-label="Search" aria-controls="ffSearch" aria-expanded="false" data-ff-toggle="search"><i class="ph-fill ph-magnifying-glass" aria-hidden="true"></i></button>
                 <button type="button" class="ff-icon-btn ff-icon-btn--menu" aria-label="Menu" aria-controls="ffMenu" aria-expanded="false" data-ff-toggle="menu"><i class="ph-fill ph-list" aria-hidden="true"></i></button>
             </div>

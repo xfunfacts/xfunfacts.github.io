@@ -235,3 +235,115 @@
 }
 .ff-feature--home [data-ff-back-daily][hidden] { display: none; }
 .ff-feature--home .ff-feature__sticker time { font-size: .8em; }
+
+/* B17: shared color mode; the original light palette is untouched. */
+.ff-theme-control { position:relative; flex:none; }
+.ff-theme-trigger { list-style:none; cursor:pointer; }
+.ff-theme-trigger::-webkit-details-marker { display:none; }
+.ff-theme-moon, [data-ff-theme=dark] .ff-theme-sun { display:none; }
+[data-ff-theme=dark] .ff-theme-moon { display:inline-block; }
+.ff-theme-panel {
+  position:absolute; inset-inline-end:0; top:calc(100% + 10px); z-index:2100;
+  width:190px; margin:0; padding:10px; min-width:0;
+  background:var(--ff-white); color:var(--ff-ink); border:var(--border);
+  border-radius:var(--r-md); box-shadow:var(--sh-md);
+}
+.ff-theme-legend { float:none; width:auto; margin:0 0 4px; padding:0 4px; font-size:13px; font-weight:800; }
+.ff-theme-panel label { display:flex; align-items:center; gap:9px; min-height:40px; padding:4px 6px; font-size:14px; cursor:pointer; border-radius:6px; }
+.ff-theme-panel label:hover { background:var(--ff-yellow-soft); }
+.ff-theme-panel input { width:16px; height:16px; margin:0; flex:none; accent-color:var(--ff-blue); }
+.ff-theme-trigger:focus-visible,.ff-theme-panel input:focus-visible { outline:3px solid var(--ff-blue); outline-offset:3px; }
+@media(max-width:1100px) {
+  .ff-header__bar { gap:10px; }
+  .ff-nav__link { padding-inline:7px; }
+  .ff-search { min-width:0; }
+}
+@media(min-width:760px) and (max-width:950px) {
+  .ff-header .ff-nav { display:none; }
+  .ff-header__actions { display:flex; margin-left:0; }
+  .ff-icon-btn--menu { display:grid; }
+  .ff-menu:not([hidden]) { display:block!important; }
+}
+@media(max-width:759.98px) {
+  .ff-theme-control { margin-left:auto; }
+  .ff-header__actions { margin-left:0; }
+  .ff-theme-panel { inset-inline-end:auto; inset-inline-start:0; }
+}
+@media(max-width:360px) {
+  .ff-header__bar { gap:5px!important; }
+  .ff-theme-trigger { width:35px; height:40px; }
+  .ff-theme-panel { inset-inline-start:auto; inset-inline-end:-60px; }
+}
+
+html[data-ff-theme=dark] {
+  color-scheme:dark;
+  --ff-cream:#111827; --ff-white:#1e293b; --ff-ink:#f1f5f9;
+  --ff-text-2:#cbd5e1; --ff-body:#e2e8f0; --ff-muted:#aab9cf; --ff-footer-muted:#b8c5d8;
+  --ff-blue:#93b6ff; --ff-blue-hover:#c0d4ff; --ff-blue-tint:#283b5d;
+  --ff-yellow:#665322; --ff-yellow-soft:#352e22; --ff-pink:#ff9cc5;
+  --ff-heart:#ff8db7; --ff-success:#91e5b3; --ff-fire:#ffb181;
+  --cat-animals-bg:#3b2b24; --cat-animals-fg:#f8ab72;
+  --cat-science-bg:#1c392d; --cat-science-fg:#91e5b3;
+  --cat-space-bg:#242d55; --cat-space-tag:#303b65; --cat-space-fg:#adbcff;
+  --cat-places-bg:#20394a; --cat-places-fg:#85d8f3;
+  --cat-people-bg:#3b3422; --cat-people-fg:#f3cf83;
+  --cat-culture-bg:#342746; --cat-culture-fg:#d6b6ff;
+  --cat-kids-bg:#402835; --cat-kids-fg:#ffb2d1;
+  --page-dots:radial-gradient(#aab9cf14 1.2px,transparent 1.2px);
+  --pat-random:radial-gradient(#aab9cf22 18%,transparent 19%);
+  --border:2px solid #64748b; --border-tag:1.5px solid #64748b;
+  --sh-sm:2px 2px 0 #080d18; --sh-md:4px 4px 0 #080d18; --sh-lg:6px 6px 0 #080d18;
+  --bs-link-color-rgb:147,182,255; --bs-link-hover-color-rgb:192,212,255;
+  --bs-body-color-rgb:241,245,249; --bs-body-bg-rgb:17,24,39;
+  --bs-secondary-color:#cbd5e1; --bs-border-color:#64748b;
+}
+[data-ff-theme=dark] .cat-space { --cat-ink:var(--ff-ink); --cat-kicker:#ffe18a; }
+[data-ff-theme=dark] .ff-footer { background:#0b1220; color:var(--ff-ink); }
+[data-ff-theme=dark] .ff-footer__nav a,
+[data-ff-theme=dark] .ff-logo--footer { color:var(--ff-ink); }
+[data-ff-theme=dark] .ff-footer__nav a:hover { color:#ffd23f; }
+[data-ff-theme=dark] .ff-logo__tile,
+[data-ff-theme=dark] .ff-feature[data-ff-feature] [data-ff-shuffle] { background:#ffd23f; color:#14193a; }
+[data-ff-theme=dark] .ff-btn--primary,
+[data-ff-theme=dark] .ff-chip[aria-current],
+[data-ff-theme=dark] .ff-pager__page[aria-current],
+[data-ff-theme=dark] .ff-report-submit { background:#315dde; color:#fff; border-color:#93b6ff; }
+[data-ff-theme=dark] .ff-btn--primary:hover { color:#fff; background:#284fc7; }
+[data-ff-theme=dark] .ff-chip[aria-current] i { color:#fff; }
+[data-ff-theme=dark] .ff-kids__cta,
+[data-ff-theme=dark] .ff-toast { background:#334155; color:#f1f5f9; }
+[data-ff-theme=dark] .ff-report { border-color:#64748b; }
+[data-ff-theme=dark] .ff-report-trigger { color:var(--ff-blue); }
+[data-ff-theme=dark] .ff-report-dialog { background:var(--ff-white); color:var(--ff-ink); border:var(--border); box-shadow:var(--sh-lg); }
+[data-ff-theme=dark] .ff-report-details textarea { background:#111827; color:var(--ff-ink); border-color:#64748b; }
+[data-ff-theme=dark] textarea::placeholder { color:var(--ff-muted); }
+[data-ff-theme=dark] .ff-report-choices input { accent-color:var(--ff-blue); }
+[data-ff-theme=dark] .ff-report-status[data-state=error] { color:#ffb4b4; }
+[data-ff-theme=dark] .ff-report-status[data-state=success] { color:#91e5b3; }
+[data-ff-theme=dark] .ff-report-dialog::backdrop,
+[data-ff-theme=dark] .ff-share-dialog::backdrop { background:rgb(0 0 0 / 75%); }
+[data-ff-theme=dark] .ff-article .ff-article__sources a { color:var(--ff-blue); }
+[data-ff-theme=dark] .ff-article .ff-article__sources a:hover { color:var(--ff-blue-hover); }
+[data-ff-theme=dark] .ff-article .ff-article__sources li::marker { color:var(--ff-muted); }
+/* Keep all four header controls visible on narrow screens. */
+@media(max-width:480px) {
+  .ff-header__bar { gap:6px!important; }
+  .ff-header__actions { gap:5px; }
+  .ff-header__actions .ff-icon-btn,.ff-theme-trigger { width:38px; height:42px; }
+  .ff-logo { gap:6px; }
+  .ff-logo__tile { width:34px; height:34px; }
+  .ff-logo__word { font-size:17px; }
+  .ff-theme-panel { inset-inline-start:auto; inset-inline-end:-80px; }
+}
+@media(max-width:360px) {
+  .ff-header__actions .ff-icon-btn,.ff-theme-trigger { width:35px; height:40px; }
+  .ff-logo__word { font-size:16px; }
+}
+html[data-ff-theme=dark] { --ff-pink:#7f3159; }
+@media(max-width:360px) {
+  .ff-header__bar { gap:4px!important; }
+  .ff-header__actions { gap:4px; }
+  .ff-logo__word { font-size:15px; }
+}
+html[data-ff-theme=dark] { --ff-border:#64748b; }
+[data-ff-theme=dark] .ff-collection-card a.ff-btn--primary { color:#fff; }
