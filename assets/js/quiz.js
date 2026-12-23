@@ -36,9 +36,13 @@ function refreshCounts(){
  $('quiz-available').textContent=n+' questions available | '+(n-usedIn(scope).size)+' unseen in this cycle'+(select.value==='unlimited'?' · No question limit. New cycle begins when all questions have been explored.':n<20?' · Some round sizes are unavailable.':'');
  const b=state.best[$('quiz-topic').value+':'+select.value];$('quiz-best').textContent=b===undefined?'No personal best for this round yet.':'Personal best: '+b+' points';
 }
+function bankCounts(){
+ const items=Object.entries(topics).map(([k,v])=>[k==='all'?'Total questions':v,pool(k).length]);
+ return '<div class="quiz-stats" aria-label="Quiz question bank">'+items.map(([k,v])=>'<div class="quiz-stat"><strong>'+v.toLocaleString('en-US')+'</strong><span>'+esc(k)+'</span></div>').join('')+'</div>';
+}
 function setup(clear=true){
  if(clear)clearResult();game=null;overview.hidden=false;
- panel.innerHTML='<h2>Choose your quiz</h2><div class="quiz-fields"><label>Topic<select id="quiz-topic">'+Object.entries(topics).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select></label><label>Questions<select id="quiz-count"><option>5</option><option>10</option><option>20</option><option value="unlimited">∞ Unlimited</option></select></label></div><p id="quiz-available" class="quiz-note"></p><p id="quiz-best" class="quiz-note"></p><div class="quiz-actions">'+btn('Start Quiz','quiz-start',true)+'</div>';
+ panel.innerHTML='<h2>Choose your quiz</h2>'+bankCounts()+'<div class="quiz-fields"><label>Topic<select id="quiz-topic">'+Object.entries(topics).map(([k,v])=>'<option value="'+k+'">'+esc(v)+' ('+pool(k).length.toLocaleString('en-US')+')</option>').join('')+'</select></label><label>Questions<select id="quiz-count"><option>5</option><option>10</option><option>20</option><option value="unlimited">∞ Unlimited</option></select></label></div><p id="quiz-available" class="quiz-note"></p><p id="quiz-best" class="quiz-note"></p><div class="quiz-actions">'+btn('Start Quiz','quiz-start',true)+'</div>';
  $('quiz-topic').value=currentScope;$('quiz-count').value=String(currentCount);
  $('quiz-topic').onchange=refreshCounts;$('quiz-count').onchange=refreshCounts;
  $('quiz-start').onclick=()=>{const v=$('quiz-count').value;start($('quiz-topic').value,v==='unlimited'?v:Number(v))};
