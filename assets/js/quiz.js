@@ -33,7 +33,9 @@ function refreshCounts(){
  const scope=$('quiz-topic').value;syncCycles();const n=pool(scope).length;let select=$('quiz-count');for(const opt of select.options)opt.disabled=opt.value==='unlimited'?n===0:Number(opt.value)>n;
  if(select.selectedOptions[0]?.disabled)select.value=n?([5,10,20].find(x=>x<=n)||'unlimited'):'';
  $('quiz-start').disabled=!n||!select.value;
- $('quiz-available').textContent=n+' questions available | '+(n-usedIn(scope).size)+' unseen in this cycle'+(select.value==='unlimited'?' · No question limit. New cycle begins when all questions have been explored.':n<20?' · Some round sizes are unavailable.':'');
+ const unseen=n-usedIn(scope).size;
+ const message=select.value==='unlimited'?'No question limit. A new cycle begins when all questions have been explored.':n<20?'Some round sizes are unavailable.':'';
+ $('quiz-available').innerHTML='<span class="quiz-availability-counts"><span><strong>'+n.toLocaleString('en-US')+'</strong> questions available</span><span><strong>'+unseen.toLocaleString('en-US')+'</strong> unseen in this cycle</span></span>'+(message?'<span class="quiz-availability-message">'+esc(message)+'</span>':'');
  const b=state.best[$('quiz-topic').value+':'+select.value];$('quiz-best').textContent=b===undefined?'No personal best for this round yet.':'Personal best: '+b+' points';
 }
 function bankCounts(){

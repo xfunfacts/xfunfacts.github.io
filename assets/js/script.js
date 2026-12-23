@@ -461,8 +461,13 @@ $(function () {
     // The generated card already matches the catalog. Only the dedicated
     // Random route and explicit filter deep links need an initial draw.
     if (home) {
-      $back = $('<button type="button" data-ff-back-daily hidden>Back to Fact of the Day</button>');
-      $feature.find('[data-ff-shuffle]').after($back);
+      $back = $('<button type="button" data-ff-back-daily hidden><span>Back to</span> <span>Fact of the Day</span></button>');
+      var $homeTags = $feature.find('.ff-tags').first();
+      var $homeToolbar = $('<div class="ff-home-toolbar"></div>').insertBefore($homeTags);
+      $homeTags.appendTo($homeToolbar);
+      var $homeActions = $('<div class="ff-home-actions"></div>').appendTo($homeToolbar);
+      $feature.find('[data-ff-shuffle]').appendTo($homeActions);
+      $back.appendTo($homeActions);
       $back.on('click', function () {
         if ($feature.attr('aria-busy') !== 'true') showHome(utcDay(), false);
       });

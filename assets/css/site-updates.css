@@ -383,3 +383,11 @@ html[data-ff-theme=dark] { --ff-border:#64748b; }
 @media (max-width:360px) {
   .ff-header-saved > span { font-size:9px; line-height:11px; }
 }
+
+/* Home: keep the category and Shuffle actions together in normal flow. */
+.ff-feature--home[data-ff-feature] .ff-home-toolbar { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 12px; padding-block: 8px 10px; }
+.ff-feature--home[data-ff-feature] .ff-home-toolbar .ff-tags { padding-inline-end: 0; min-height: 0; margin: 0; }
+.ff-home-actions { display: flex; flex-direction: column; align-items: stretch; gap: 10px; width: 7.5rem; }
+.ff-feature--home[data-ff-feature] .ff-home-actions [data-ff-shuffle] { position: static; width: 100%; }
+.ff-feature--home[data-ff-feature] .ff-home-actions [data-ff-back-daily] { position: static; width: 100%; margin: 0; padding: 0 3px 2px; font-size: 12px; line-height: 1.25; }
+.ff-home-actions [data-ff-back-daily] span { display: block; white-space: nowrap; }
