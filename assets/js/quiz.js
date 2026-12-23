@@ -1,0 +1,220 @@
+/* B18 Quiz: four choices only, native and link sharing; no server score verification. */
+(() => {
+'use strict';
+const $=id=>document.getElementById(id), panel=$('quiz-panel'), overview=$('quiz-overview'), note=$('quiz-note');
+const KEY='xff.quiz.v1', RKEY='xff.quiz.completed.v3', topics={'all':'Random Quiz','science-nature':'Science & Nature','space':'Space','places':'Places','people-history':'People & History','culture-life':'Culture & Life','animals':'Animals','fun-facts-for-kids':'Fun Facts For Kids'};
+const RANKS=[{min:100,icon:'🏆',name:'Fun Facts Master',range:'100%'},{min:80,icon:'🌟',name:'Excellent',range:'80–99%'},{min:60,icon:'👏',name:'Great Job',range:'60–79%'},{min:40,icon:'👍',name:'Good Effort',range:'40–59%'},{min:0,icon:'💪',name:'Keep Learning',range:'0–39%'}];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const read=()=>{try{return JSON.parse(localStorage.getItem(KEY))||{}}catch{return {}}};
+let state=read();if(!state||typeof state!=='object'||Array.isArray(state))state={};
+state.cycles=state.cycles||{};state.last=state.last||{};state.records=Array.isArray(state.records)?state.records:[];state.best=state.best||{};state.total=Number(state.total)||0;state.correct=Number(state.correct)||0;state.answered=Number(state.answered)||0;state.streak=Number(state.streak)||0;state.maxStreak=Number(state.maxStreak)||0;
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch{note.textContent='Your browser could not save quiz history.'}}
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const rankInfo=p=>RANKS.find(r=>p>=r.min)||RANKS[RANKS.length-1];
+const rank=p=>{const r=rankInfo(p);return r.icon+' '+r.name};
+const pct=(right,count)=>count?Math.floor(right/count*100):0;
+let bank=[], game=null, challenge=null, currentScope='all', currentCount=5;
+const btn=(title,id,primary=false)=>'<button type="button" id="'+id+'" class="ff-btn '+(primary?'ff-btn--primary':'ff-btn--tint')+'">'+title+'</button>';
+const factURL=q=>'https://xfunfacts.github.io/'+encodeURIComponent(q.slug)+'/';
+const quizURL=()=>{let u=new URL(location.href);u.search='';u.hash='';return u};
+function scoreStats(){
+ const acc=pct(state.correct,state.answered);
+ return '<div class="quiz-stats">'+[['Total points',state.total],['Accuracy',acc+'%'],['Best streak',state.maxStreak],['Games played',state.games||0]].map(([k,v])=>'<div class="quiz-stat"><strong>'+esc(v)+'</strong><span>'+k+'</span></div>').join('')+'</div>';
+}
+function history(){
+ if(!state.records.length)return '<p class="quiz-note">No completed games yet.</p>';
+ return '<ul class="quiz-history">'+state.records.slice(0,10).map(r=>'<li><strong>'+esc(topics[r.scope]||'Challenge')+'</strong>'+(r.mode==='unlimited'?' · Unlimited':'')+' · '+esc(r.correct)+'/'+esc(r.count)+' · '+esc(r.score)+' pts · '+esc(rank(pct(r.correct,r.count)))+'</li>').join('')+'</ul>';
+}
+function rankGuide(){return '<details class="quiz-ranks" open><summary>Achievement ranks</summary><div class="quiz-rank-list">'+RANKS.map(r=>'<div><span aria-hidden="true">'+r.icon+'</span><strong>'+r.name+'</strong><small>'+r.range+'</small></div>').join('')+'</div></details>'}
+function achievementPanel(){overview.innerHTML='<h2>Your achievements</h2>'+scoreStats()+rankGuide()+'<h3>Recent games</h3>'+history()}
+function pool(scope){return bank.filter(q=>scope==='all'||q.topics.includes(scope))}
+function refreshCounts(){
+ const n=pool($('quiz-topic').value).length;let select=$('quiz-count');for(const opt of select.options)opt.disabled=opt.value==='unlimited'?n===0:Number(opt.value)>n;
+ if(select.selectedOptions[0]?.disabled)select.value=n?([5,10,20].find(x=>x<=n)||'unlimited'):'';
+ $('quiz-start').disabled=!n||!select.value;
+ $('quiz-available').textContent=n+' questions available'+(select.value==='unlimited'?' · No question limit. New cycle begins when all questions have been explored.':n<20?' · Some round sizes are unavailable.':'');
+ const b=state.best[$('quiz-topic').value+':'+select.value];$('quiz-best').textContent=b===undefined?'No personal best for this round yet.':'Personal best: '+b+' points';
+}
+function setup(clear=true){
+ if(clear)clearResult();game=null;overview.hidden=false;
+ panel.innerHTML='<h2>Choose your quiz</h2><div class="quiz-fields"><label>Topic<select id="quiz-topic">'+Object.entries(topics).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select></label><label>Questions<select id="quiz-count"><option>5</option><option>10</option><option>20</option><option value="unlimited">∞ Unlimited</option></select></label></div><p id="quiz-available" class="quiz-note"></p><p id="quiz-best" class="quiz-note"></p><div class="quiz-actions">'+btn('Start Quiz','quiz-start',true)+'</div>';
+ $('quiz-topic').value=currentScope;$('quiz-count').value=String(currentCount);
+ $('quiz-topic').onchange=refreshCounts;$('quiz-count').onchange=refreshCounts;
+ $('quiz-start').onclick=()=>{const v=$('quiz-count').value;start($('quiz-topic').value,v==='unlimited'?v:Number(v))};
+ achievementPanel();refreshCounts();
+}
+function draw(scope,n){
+ let available=pool(scope), ids=available.map(q=>q.id), used=new Set(Array.isArray(state.cycles[scope])?state.cycles[scope].filter(x=>ids.includes(x)):[]),picked=[];
+ while(picked.length<n){
+   let remaining=shuffle(ids.filter(id=>!used.has(id)&&!picked.includes(id)));
+   if(!remaining.length){used.clear();remaining=shuffle(ids.filter(id=>!picked.includes(id)));if(remaining.length>1&&remaining[0]===state.last[scope])[remaining[0],remaining[1]]=[remaining[1],remaining[0]]}
+   if(!remaining.length)break;
+   for(const id of remaining.slice(0,n-picked.length)){picked.push(id);used.add(id);state.last[scope]=id}
+ }
+ state.cycles[scope]=[...used];persist();return picked.map(id=>available.find(q=>q.id===id));
+}
+function start(scope,n,selected=null){
+ const unlimited=n==='unlimited'&&!selected;
+ if(!Object.hasOwn(topics,scope)||(!selected&&!unlimited&&(![5,10,20].includes(n)||pool(scope).length<n))||(unlimited&&!pool(scope).length))return;
+ if(selected&&(!Array.isArray(selected)||!selected.length))return;
+ clearResult();currentScope=scope;currentCount=selected?([5,10,20].includes(n)?n:'unlimited'):n;overview.hidden=true;
+ game={scope,n:unlimited?null:n,unlimited,items:selected||draw(scope,unlimited?1:n),i:0,score:0,results:[],challenge:selected?challenge:null,done:false,streak:0};
+ renderQuestion();
+}
+function renderQuestion(){
+ const q=game.items[game.i],options=shuffle(q.answers.map((a,i)=>({a,i}))),counter='Question '+(game.i+1)+(game.unlimited?' · Unlimited':' of '+game.n);
+ panel.innerHTML='<div class="quiz-bar"><span>'+counter+'</span><span>'+game.score+' pts</span></div>'+(game.unlimited?'<p class="quiz-note quiz-unlimited-state">'+game.results.length+' answered · '+game.streak+' correct in a row</p>':'<progress class="quiz-progress" value="'+game.i+'" max="'+game.n+'"></progress>')+'<h2 id="quiz-question" tabindex="-1">'+esc(q.question)+'</h2><div class="quiz-options">'+options.map((o,j)=>'<button class="quiz-option" data-answer="'+o.i+'"><span class="quiz-letter">'+String.fromCharCode(65+j)+'</span><span>'+esc(o.a)+'</span></button>').join('')+'</div><div id="quiz-feedback" aria-live="polite"></div>'+(game.unlimited?'<div class="quiz-actions quiz-finish-row">'+btn('Finish & View Results','quiz-finish')+'</div>':'');
+ $('quiz-question').focus({preventScroll:true});
+ panel.querySelectorAll('[data-answer]').forEach(b=>b.onclick=()=>answer(q,Number(b.dataset.answer)));
+ if(game.unlimited)$('quiz-finish').onclick=()=>{if(!game.results.length){setup();return}finish()};
+}
+function answer(q,selected){
+ if(game.done||game.results.length>game.i||q!==game.items[game.i]||!Number.isInteger(selected)||selected<0||selected>3)return;
+ const right=selected===q.correct;if(right){game.score+=10;game.streak++;state.streak++;state.maxStreak=Math.max(state.maxStreak,state.streak)}else{game.streak=0;state.streak=0}
+ game.results.push({q,selected,right});
+ panel.querySelectorAll('[data-answer]').forEach(b=>{b.disabled=true;if(Number(b.dataset.answer)===q.correct)b.classList.add('correct');else if(Number(b.dataset.answer)===selected)b.classList.add('wrong')});
+ panel.querySelector('.quiz-bar span:last-child').textContent=game.score+' pts';
+ const progress=panel.querySelector('progress');if(progress)progress.value=game.i+1;
+ const s=panel.querySelector('.quiz-unlimited-state');if(s)s.textContent=game.results.length+' answered · '+game.streak+' correct in a row';
+ $('quiz-feedback').innerHTML='<div class="quiz-feedback"><strong>'+(right?'Correct! +10 points':'Not quite. Correct answer: '+esc(q.answers[q.correct]))+'</strong><p>'+esc(q.explanation)+'</p><a href="'+factURL(q)+'" target="_blank" rel="noopener">Read this fact</a></div><div class="quiz-actions">'+btn(!game.unlimited&&game.i===game.n-1?'See results':'Next question','quiz-next',true)+'</div>';
+ $('quiz-next').onclick=()=>nextQuestion();
+}
+function nextQuestion(){
+ if(game.done||game.results.length!==game.i+1)return;
+ game.i++;
+ if(game.unlimited){game.items.push(draw(game.scope,1)[0]);renderQuestion()}
+ else if(game.i===game.n)finish();else renderQuestion();
+}
+// Keep completed rounds separate from accumulated stats. Restoring never awards points again.
+function routeChallenge(){try{return new URL(location.href).searchParams.get('challenge')||''}catch{return ''}}
+function resultStores(){const stores=[];try{if(typeof sessionStorage!=='undefined')stores.push(sessionStorage)}catch{}try{if(typeof localStorage!=='undefined')stores.push(localStorage)}catch{}return stores}
+function clearResult(){for(const store of resultStores()){try{store.removeItem(RKEY)}catch{}}}
+function savedResult(){
+ for(const store of resultStores()){try{const r=JSON.parse(store.getItem(RKEY));if(r&&r.v===3&&r.route===routeChallenge()&&Array.isArray(r.questions)&&Array.isArray(r.answers)&&r.answers.length&&Object.hasOwn(topics,r.scope))return r}catch{}}
+ return null;
+}
+function saveResult(extra=''){
+ if(!game?.done||!game.results.length)return;
+ const questions=[],index=new Map(),answers=[];
+ for(const r of game.results){
+   // Store one question snapshot per distinct ID, not a duplicate for every unlimited answer.
+   if(!index.has(r.q.id)){index.set(r.q.id,questions.length);questions.push(r.q)}
+   answers.push([index.get(r.q.id),r.selected,r.right?1:0])
+ }
+ const snapshot={v:3,route:routeChallenge(),scope:game.scope,mode:game.unlimited?'unlimited':game.challenge?'challenge':'fixed',n:game.n,friend:game.challenge?.score??null,questions,answers,extra,at:Date.now()};
+ for(const store of resultStores()){try{store.setItem(RKEY,JSON.stringify(snapshot))}catch{}}
+}
+function restoreResult(){
+ const r=savedResult();if(!r)return false;
+ try{
+   if(!r.answers.every(a=>Array.isArray(a)&&Number.isInteger(a[0])&&r.questions[a[0]]&&Array.isArray(r.questions[a[0]].answers)&&r.questions[a[0]].answers.length===4&&Number.isInteger(a[1])&&a[1]>=0&&a[1]<4&&(a[2]===0||a[2]===1)))return false;
+   const results=r.answers.map(a=>({q:r.questions[a[0]],selected:a[1],right:a[2]===1}));
+   currentScope=r.scope;currentCount=r.mode==='unlimited'?'unlimited':[5,10,20].includes(r.n)?r.n:'unlimited';
+   game={scope:r.scope,n:r.n,unlimited:r.mode==='unlimited',items:results.map(x=>x.q),i:results.length,score:results.filter(x=>x.right).length*10,results,challenge:r.mode==='challenge'?{score:r.friend}:null,done:true,streak:0};
+   renderResult(r.extra);return true;
+ }catch{clearResult();return false}
+}
+function finish(){
+ if(game.done||!game.results.length)return;
+ game.done=true;const count=game.results.length,right=game.results.filter(r=>r.right).length,percent=pct(right,count),label=rank(percent),key=game.scope+':'+(game.unlimited?'unlimited':count);
+ state.total+=game.score;state.answered+=count;state.correct+=right;state.games=(state.games||0)+1;state.best[key]=Math.max(state.best[key]||0,game.score);
+ state.records.unshift({scope:game.scope,count,mode:game.unlimited?'unlimited':game.challenge?'challenge':'fixed',score:game.score,correct:right,rank:label,at:Date.now()});state.records=state.records.slice(0,100);persist();
+ saveResult();renderResult();
+}
+function renderResult(extra=''){
+ const count=game.results.length,right=game.results.filter(r=>r.right).length,percent=pct(right,count);
+ const comparison=game.challenge?'<p><strong>'+(game.score>game.challenge.score?'You beat the challenge!':game.score===game.challenge.score?'You tied the challenge!':'Your friend scored higher.')+'</strong> · Friend: '+game.challenge.score+' pts</p>':'';
+ const badge=rankInfo(percent);
+ panel.innerHTML='<div class="quiz-result"><p class="quiz-note">'+(game.unlimited?'Unlimited quiz complete':'Quiz complete')+'</p><div class="quiz-medal" aria-hidden="true">'+badge.icon+'</div><h2>'+badge.name+'</h2><div class="quiz-score">'+game.score+' / '+count*10+'</div><p>Points · '+count+' answered</p>'+comparison+'</div><div class="quiz-stats">'+[['Correct',right],['Incorrect',count-right],['Accuracy',percent+'%']].map(([k,v])=>'<div class="quiz-stat"><strong>'+v+'</strong><span>'+k+'</span></div>').join('')+'</div><div class="quiz-actions">'+btn('Play Again','quiz-again',true)+btn('Choose Another Topic','quiz-other')+btn('Review Incorrect Answers','quiz-review')+btn('Share Score','quiz-share')+btn(count>100?'Challenge Last 20 Answers':'Challenge Friends','quiz-challenge')+'</div>'+(count>100?'<p class="quiz-note">For a very long round, challenges replay the last 20 answered questions; Share Score still includes the full round.</p>':'')+'<div id="quiz-extra" aria-live="polite"></div>';
+ $('quiz-again').onclick=()=>{if(bank.length)start(currentScope,currentCount);else note.textContent='The question bank is still loading. Please try again.'};$('quiz-other').onclick=()=>{if(bank.length)setup();else note.textContent='The question bank is still loading. Please try again.'};
+ function review(){saveResult('review');$('quiz-extra').innerHTML='<div class="quiz-review"><h3>Incorrect answers</h3>'+ (game.results.filter(r=>!r.right).map(({q,selected})=>'<article><strong>'+esc(q.question)+'</strong><p>Your answer: '+esc(q.answers[selected])+'<br>Correct: '+esc(q.answers[q.correct])+'</p><p>'+esc(q.explanation)+'</p><a href="'+factURL(q)+'" target="_blank" rel="noopener">Read this fact</a></article>').join('')||'<p>Perfect round! No incorrect answers.</p>')+'</div>'}
+ $('quiz-review').onclick=review;
+ $('quiz-share').onclick=()=>share(false);$('quiz-challenge').onclick=()=>share(true);
+ overview.hidden=false;achievementPanel();
+ if(extra==='score')share(false);else if(extra==='challenge')share(true);else if(extra==='review')review();
+}
+function b64url(v){return btoa(v).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+function unb64(v){return atob(v.replace(/-/g,'+').replace(/_/g,'/'))}
+function challengeResults(){return game.results.length>100?game.results.slice(-20):game.results}
+function challengeLink(results=challengeResults()){
+ const url=quizURL(),ids=results.map(r=>r.q.id);
+ if(!ids.length||ids.length>100||ids.some(id=>!/^[a-f0-9]{24}$/.test(id)))throw Error('Invalid challenge questions');
+ const packed=b64url(ids.join('').match(/../g).map(x=>String.fromCharCode(parseInt(x,16))).join(''));
+ const data={v:2,ids:packed,n:ids.length,score:results.filter(r=>r.right).length*10,scope:game.scope};
+ url.searchParams.set('challenge',b64url(JSON.stringify(data)));return url.href;
+}
+async function copy(text){
+ // Invoke clipboard immediately from the user's click, before opening another tab.
+ try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);return true}}catch{}
+ try{let t=document.createElement('textarea');t.value=text;t.style.position='fixed';t.style.opacity='0';document.body.append(t);t.focus();t.select();let ok=document.execCommand('copy');t.remove();return ok}catch{return false}
+}
+function shareLinks(text,url){
+ const msg=text+' '+url,e=encodeURIComponent;
+ return [['X','https://twitter.com/intent/tweet?text='+e(text)+'&url='+e(url)],['Threads','https://www.threads.com/intent/post?text='+e(msg)],['WhatsApp','https://wa.me/?text='+e(msg)],['Telegram','https://t.me/share/url?url='+e(url)+'&text='+e(text)]];
+}
+function emailLinks(msg){const e=encodeURIComponent,s=e('xFunFacts Quiz'),b=e(msg);return [['Gmail','https://mail.google.com/mail/?view=cm&fs=1&su='+s+'&body='+b],['Outlook','https://outlook.live.com/mail/0/deeplink/compose?subject='+s+'&body='+b],['Email app','mailto:?subject='+s+'&body='+b]]}
+function mobileShare(){
+ try{return !/Windows/i.test(navigator.userAgent||'')&&(/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||'')||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)||navigator.userAgentData?.mobile===true)&&typeof navigator.share==='function'}catch{return false}
+}
+function shareAnchor(name,url,id=''){
+ return '<a class="ff-btn ff-btn--tint" '+(id?'id="'+id+'" ':'')+(url.startsWith('mailto:')?'':'target="_blank" rel="noopener noreferrer" ')+'href="'+esc(url)+'">'+esc(name)+'</a>'
+}
+function share(isChallenge){
+ saveResult(isChallenge?'challenge':'score');
+ let results=isChallenge?challengeResults():game.results,count=results.length,right=results.filter(r=>r.right).length,score=right*10,label=rank(pct(right,count)),url;
+ try{url=isChallenge?challengeLink(results):quizURL().href}catch{ $('quiz-extra').textContent='Challenge link could not be created. Please use Share Score.';return}
+ const text=(isChallenge?'Can you beat my xFunFacts Quiz score? ':'I played xFunFacts Quiz! ')+label+' · '+score+' points · '+right+'/'+count+' correct.';
+ const msg=text+' '+url,linkHtml=shareLinks(text,url).map(([name,href])=>shareAnchor(name,href)).join(''),isMobile=mobileShare();
+ const facebook='https://www.facebook.com/sharer/sharer.php?u='+encodeURIComponent(url);
+ const emailHtml=emailLinks(msg).map(([name,href])=>shareAnchor(name,href)).join('');
+ $('quiz-extra').innerHTML='<section class="quiz-feedback"><h3>'+(isChallenge?'Challenge Friends':'Share Score')+'</h3><p>'+esc(text)+'</p><canvas id="quiz-canvas" class="quiz-share-card" width="1080" height="630" aria-label="Quiz achievement image"></canvas><div class="quiz-actions">'+(isMobile?btn('Share to apps','quiz-native',true):'')+btn('Copy text & link','quiz-copy',!isMobile)+btn('Download image (PNG)','quiz-image')+'<button type="button" id="quiz-copy-image" class="ff-btn ff-btn--tint" hidden>Copy image</button><button type="button" id="quiz-native-image" class="ff-btn ff-btn--tint" hidden>Share image</button></div><h3>Social & messaging</h3><div class="quiz-share-grid">'+shareAnchor('Facebook · Copy & open',facebook,'quiz-facebook')+shareAnchor('Messenger · Copy & open','https://www.messenger.com/','quiz-messenger')+linkHtml+btn('Email','quiz-email')+'</div><div id="quiz-email-options" class="quiz-email-options" hidden><p>Choose your email service:</p><div class="quiz-share-grid">'+emailHtml+'</div><p class="quiz-note">Gmail or Outlook open in your browser; Email app requires a configured mail app. If a webmail redirects to your inbox, paste the prepared text below into a new message.</p></div><label class="quiz-message-label">Ready-to-share text & link<textarea id="quiz-share-text" readonly rows="3">'+esc(msg)+'</textarea></label><p class="quiz-note">Facebook accepts a link in its share dialog; paste the copied score into your post. Messenger opens the chat list; choose a recipient and paste the message. Desktop: download or copy the PNG to attach manually. Scores are not server-verified.</p><p id="quiz-share-status" role="status"></p></section>';
+ const canvas=$('quiz-canvas'),c=canvas.getContext('2d');
+ if(c){c.fillStyle='#fff8e8';c.fillRect(0,0,1080,630);c.fillStyle='#161932';c.fillRect(30,30,1020,570);c.fillStyle='#ffda41';c.fillRect(48,48,984,534);c.fillStyle='#161932';c.textAlign='center';c.font='bold 42px sans-serif';c.fillText('xFunFacts Quiz',540,130);c.font='62px "Apple Color Emoji","Segoe UI Emoji",sans-serif';c.fillText(rankInfo(pct(right,count)).icon,540,205);c.font='bold 58px sans-serif';c.fillText(rankInfo(pct(right,count)).name,540,275,930);c.font='bold 104px sans-serif';c.fillText(score+' pts',540,395,930);c.font='bold 38px sans-serif';c.fillText(right+' / '+count+' correct',540,475);c.font='30px sans-serif';c.fillText('xfunfacts.github.io/quiz/',540,542)}
+ // Capture the current panel. A stale async callback must never update a later round's UI.
+ const statusNode=$('quiz-share-status'),status=v=>{if(statusNode)statusNode.textContent=v};
+ const copyMsg=async()=>{const ok=await copy(msg);status(ok?'Copied. Paste into your preferred app.':'Select and copy the ready-to-share text above.');return ok};
+ $('quiz-copy').onclick=copyMsg;
+ $('quiz-share-text').onclick=()=>$('quiz-share-text').select();
+ $('quiz-facebook').onclick=()=>{copy(text).then(ok=>status(ok?'Score copied. Paste it into the Facebook post box. The link is already attached.':'Facebook opens with the link. Copy your score from the text box and paste it into your post.'))};
+ $('quiz-messenger').onclick=()=>{copy(msg).then(ok=>status(ok?'Message copied. In Messenger choose a person or chat and paste it.':'Copy the prepared message, choose a person in Messenger and paste it.'))};
+ $('quiz-email').onclick=()=>{const e=$('quiz-email-options');e.hidden=!e.hidden};
+ $('quiz-image').onclick=()=>{try{const a=document.createElement('a');a.download='xfunfacts-quiz-score.png';a.href=canvas.toDataURL('image/png');document.body.append(a);a.click();a.remove();status('PNG download requested. Attach it in the app you choose.')}catch{status('Image download unavailable. You can still copy the text and link.')}};
+ const imageButton=$('quiz-native-image'),copyImageButton=$('quiz-copy-image');let file=null,blob=null;
+ if(canvas.toBlob)canvas.toBlob(b=>{if(!b)return;blob=b;try{file=new File([b],'xfunfacts-quiz-score.png',{type:'image/png'});if(isMobile&&navigator.canShare?.({files:[file]}))imageButton.hidden=false}catch{}try{if(navigator.clipboard?.write&&typeof ClipboardItem==='function')copyImageButton.hidden=false}catch{}},'image/png');
+ copyImageButton.onclick=async()=>{try{if(!blob)throw Error();await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);status('Image copied. Paste into a message or post that accepts images.')}catch{status('Copy image is not supported here. Use Download image (PNG).')}};
+ const native=async(withImage=false)=>{try{
+   if(!isMobile){status('Use the social links or download the image on desktop.');return}
+   const payload={title:'xFunFacts Quiz',text,url};
+   if(withImage){if(!file||!navigator.canShare?.({files:[file]})){status('Image sharing is unavailable. Use Download image (PNG).');return}payload.files=[file]}
+   await navigator.share(payload);status('Returned from the share menu. You can share again.')
+ }catch(e){if(e.name!=='AbortError')status(withImage?'Image sharing was unavailable. Use Download image (PNG).':'Sharing unavailable. Use Copy text & link or the social buttons.')}};
+ if(isMobile)$('quiz-native').onclick=()=>native(false);imageButton.onclick=()=>native(true);
+}
+function decodeChallenge(raw){
+ if(!raw||raw.length>3000)throw Error('Invalid challenge');
+ const d=JSON.parse(unb64(raw));let ids;
+ if(d.v===1&&Array.isArray(d.ids)&&[5,10,20].includes(d.ids.length)&&new Set(d.ids).size===d.ids.length)ids=d.ids;
+ else if(d.v===2&&Number.isInteger(d.n)&&d.n>=1&&d.n<=100&&typeof d.ids==='string'){
+   const bytes=unb64(d.ids);if(bytes.length!==d.n*12)throw Error('Invalid questions');
+   const hex=Array.from(bytes,x=>x.charCodeAt(0).toString(16).padStart(2,'0')).join('');ids=hex.match(/.{24}/g)
+ }else throw Error('Invalid version');
+ if(!Number.isInteger(d.score)||d.score<0||d.score>ids.length*10||d.score%10!==0||!Object.hasOwn(topics,d.scope))throw Error('Invalid score');
+ const questions=ids.map(id=>bank.find(q=>q.id===id));if(questions.some(q=>!q||!pool(d.scope).includes(q)))throw Error('Questions unavailable');
+ return {...d,ids,questions};
+}
+function parseChallenge(){
+ let raw=new URL(location.href).searchParams.get('challenge');if(!raw)return;
+ try{const d=decodeChallenge(raw);
+ challenge=d;panel.innerHTML='<h2>Challenge from a friend</h2><p>Beat '+d.score+' points in '+d.ids.length+' questions.</p><div class="quiz-actions">'+btn('Accept challenge','quiz-accept',true)+btn('Choose my own quiz','quiz-decline')+'</div>';
+ $('quiz-accept').onclick=()=>start(d.scope,d.ids.length,d.questions);$('quiz-decline').onclick=setup;
+ }catch{note.textContent='This challenge is invalid or some questions are no longer available.'}
+}
+const restored=restoreResult();
+Promise.all([fetch('/quiz/questions.json').then(r=>{if(!r.ok)throw Error();return r.json()}),fetch('/facts-index.json').then(r=>{if(!r.ok)throw Error();return r.json()})]).then(([data,catalog])=>{
+ const live=new Map(catalog.facts.map(f=>[String(f.id),f]));
+ bank=data.filter(q=>live.has(String(q.post_id))&&q.kind==='mcq'&&Array.isArray(q.answers)&&q.answers.length===4&&Number.isInteger(q.correct)&&q.correct>=0&&q.correct<4).map(q=>({...q,slug:live.get(String(q.post_id)).slug,topics:live.get(String(q.post_id)).topics}));
+ if(restored)return;
+ if(!bank.length){panel.innerHTML='<h2>Questions coming soon</h2><p>Check back when more questions have been reviewed.</p>';return}
+ setup(false);parseChallenge();
+}).catch(()=>{if(restored){note.textContent='You can still share your results. New quizzes require a connection.';return}panel.innerHTML='<h2>Quiz could not load</h2><p><button type="button" id="quiz-retry" class="ff-btn ff-btn--primary">Try again</button></p>';$('quiz-retry').onclick=()=>location.reload()});
+})();

@@ -1047,3 +1047,25 @@ $(function () {
     }
   }
 });
+
+/* B18: show Quiz in all existing site menus without loading the quiz engine. */
+(function(){
+  function init(){
+    var navs=document.querySelectorAll('.ff-header .ff-nav, .ff-menu__nav');
+    if(!navs.length)return;
+    for(var i=0;i<navs.length;i++){
+      var nav=navs[i];if(nav.querySelector('a[href="/quiz/"]'))continue;
+      var mobile=nav.classList.contains('ff-menu__nav'),a=document.createElement('a');
+      a.href='/quiz/';a.className=mobile?'ff-menu__link':'ff-nav__link';a.textContent='Quiz';
+      if(location.pathname==='/quiz/')a.setAttribute('aria-current','page');
+      if(mobile){var icon=document.createElement('i');icon.className='ph-fill ph-caret-right';icon.setAttribute('aria-hidden','true');a.appendChild(icon);}
+      nav.insertBefore(a,nav.querySelector('a[href="/saved/"]'));
+    }
+    if(!document.querySelector('[data-ff-quiz-nav]')){
+      var css=document.createElement('style');css.setAttribute('data-ff-quiz-nav','');
+      css.textContent='@media(min-width:760px) and (max-width:1250px){.ff-header .ff-nav{display:none}.ff-header .ff-icon-btn--menu{display:grid}.ff-menu:not([hidden]){display:block!important}}';
+      document.head.appendChild(css);
+    }
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+})();
