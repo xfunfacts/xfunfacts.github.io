@@ -193,3 +193,18 @@
 .quiz-availability-counts strong { color: var(--ff-ink); font-weight: 750; }
 .quiz-availability-message { display: block; }
 @media (max-width: 560px) { .quiz-availability-counts { display: grid; gap: 2px; } }
+
+/* Compact question-bank and achievement cards; leave end-of-round scores unchanged. */
+.quiz-stats:not(.quiz-round-stats) { gap: 8px; margin: 12px 0; }
+.quiz-stats:not(.quiz-round-stats) .quiz-stat { padding: 6px 10px; }
+.quiz-stats:not(.quiz-round-stats) .quiz-stat strong { font-size: calc(1.45rem - 1pt); line-height: 1.15; }
+.quiz-stats:not(.quiz-round-stats) .quiz-stat span { margin-top: 2px; }
+@media (max-width: 520px) {
+  .ff-quiz { padding-top: 16px; }
+  .quiz-intro { margin-bottom: 12px; }
+  .quiz-fields { gap: 10px; margin: 12px 0 10px; }
+  .quiz-fields label { gap: 5px; }
+  .quiz-fields select { min-height: 44px; padding-block: 9px; }
+  #quiz-available, #quiz-best { margin-bottom: 8px; }
+  #quiz-best + .quiz-actions { margin-top: 10px; }
+}
