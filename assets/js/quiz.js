@@ -30,10 +30,10 @@ function rankGuide(){return '<details class="quiz-ranks" open><summary>Achieveme
 function achievementPanel(){overview.innerHTML='<h2>Your achievements</h2>'+scoreStats()+rankGuide()+'<h3>Recent games</h3>'+history()}
 function pool(scope){return bank.filter(q=>scope==='all'||q.topics.includes(scope))}
 function refreshCounts(){
- const n=pool($('quiz-topic').value).length;let select=$('quiz-count');for(const opt of select.options)opt.disabled=opt.value==='unlimited'?n===0:Number(opt.value)>n;
+ const scope=$('quiz-topic').value;syncCycles();const n=pool(scope).length;let select=$('quiz-count');for(const opt of select.options)opt.disabled=opt.value==='unlimited'?n===0:Number(opt.value)>n;
  if(select.selectedOptions[0]?.disabled)select.value=n?([5,10,20].find(x=>x<=n)||'unlimited'):'';
  $('quiz-start').disabled=!n||!select.value;
- $('quiz-available').textContent=n+' questions available'+(select.value==='unlimited'?' · No question limit. New cycle begins when all questions have been explored.':n<20?' · Some round sizes are unavailable.':'');
+ $('quiz-available').textContent=n+' questions available | '+(n-usedIn(scope).size)+' unseen in this cycle'+(select.value==='unlimited'?' · No question limit. New cycle begins when all questions have been explored.':n<20?' · Some round sizes are unavailable.':'');
  const b=state.best[$('quiz-topic').value+':'+select.value];$('quiz-best').textContent=b===undefined?'No personal best for this round yet.':'Personal best: '+b+' points';
 }
 function setup(clear=true){
@@ -45,22 +45,61 @@ function setup(clear=true){
  achievementPanel();refreshCounts();
  if(clear)scrollToQuiz(panel);
 }
-function draw(scope,n){
- let available=pool(scope), ids=available.map(q=>q.id), used=new Set(Array.isArray(state.cycles[scope])?state.cycles[scope].filter(x=>ids.includes(x)):[]),picked=[];
- while(picked.length<n){
-   let remaining=shuffle(ids.filter(id=>!used.has(id)&&!picked.includes(id)));
-   if(!remaining.length){used.clear();remaining=shuffle(ids.filter(id=>!picked.includes(id)));if(remaining.length>1&&remaining[0]===state.last[scope])[remaining[0],remaining[1]]=[remaining[1],remaining[0]]}
-   if(!remaining.length)break;
-   for(const id of remaining.slice(0,n-picked.length)){picked.push(id);used.add(id);state.last[scope]=id}
+// Persist questions seen in every applicable scope. Only the next displayed question is drawn.
+const scopeIds=new Map();
+function idsIn(scope){
+ if(!scopeIds.has(scope))scopeIds.set(scope,new Set(pool(scope).map(q=>q.id)));
+ return scopeIds.get(scope);
+}
+function usedIn(scope){
+ const ids=idsIn(scope);
+ return new Set(Array.isArray(state.cycles[scope])?state.cycles[scope].filter(id=>ids.has(id)):[]);
+}
+function questionScopes(q){return ['all',...q.topics.filter(t=>Object.hasOwn(topics,t)&&t!=='all')]}
+function markSeen(q){
+ for(const scope of questionScopes(q)){
+  const used=usedIn(scope);
+  if(used.size===idsIn(scope).size)used.clear();
+  used.add(q.id);state.cycles[scope]=[...used];state.last[scope]=q.id;
  }
- state.cycles[scope]=[...used];persist();return picked.map(id=>available.find(q=>q.id===id));
+}
+function syncCycles(){
+ const latest=read();
+ if(latest.cycleVersion===2){state.cycles=latest.cycles||{};state.last=latest.last||{};state.cycleVersion=2}
+ if(state.cycleVersion===2)return;
+ // Preserve existing progress; old versions reserved whole rounds in advance.
+ const known=new Set(Object.values(state.cycles).filter(Array.isArray).flat());
+ for(const scope of Object.keys(topics)){
+  state.cycles[scope]=[...idsIn(scope)].filter(id=>known.has(id));
+ }
+ state.cycleVersion=2;
+}
+function draw(scope,n,exclude=[]){
+ syncCycles();
+ const available=pool(scope),ids=idsIn(scope),picked=[],blocked=new Set(exclude);
+ for(let j=0;j<n;j++){
+  let used=usedIn(scope);
+  if(used.size===ids.size){used.clear();state.cycles[scope]=[]}
+  let remaining=available.filter(q=>!used.has(q.id)&&!blocked.has(q.id));
+  if(!remaining.length)break;
+  // When a topic restarts, prefer questions still unseen in the Random cycle.
+  if(scope!=='all'){
+   const allUsed=usedIn('all'),fresh=remaining.filter(q=>!allUsed.has(q.id));
+   if(fresh.length)remaining=fresh;
+  }
+  const notLast=remaining.filter(q=>q.id!==state.last[scope]&&q.id!==state.last.all);
+  if(notLast.length)remaining=notLast;
+  const q=remaining[Math.floor(Math.random()*remaining.length)];
+  markSeen(q);picked.push(q);blocked.add(q.id);
+ }
+ persist();return picked;
 }
 function start(scope,n,selected=null){
  const unlimited=n==='unlimited'&&!selected;
  if(!Object.hasOwn(topics,scope)||(!selected&&!unlimited&&(![5,10,20].includes(n)||pool(scope).length<n))||(unlimited&&!pool(scope).length))return;
  if(selected&&(!Array.isArray(selected)||!selected.length))return;
  clearResult();currentScope=scope;currentCount=selected?([5,10,20].includes(n)?n:'unlimited'):n;overview.hidden=true;
- game={scope,n:unlimited?null:n,unlimited,items:selected||draw(scope,unlimited?1:n),i:0,score:0,results:[],challenge:selected?challenge:null,done:false,streak:0};
+ game={scope,n:unlimited?null:n,unlimited,items:selected||draw(scope,1),i:0,score:0,results:[],challenge:selected?challenge:null,done:false,streak:0};
  renderQuestion();
 }
 function renderQuestion(){
@@ -85,8 +124,9 @@ function answer(q,selected){
 function nextQuestion(){
  if(game.done||game.results.length!==game.i+1)return;
  game.i++;
- if(game.unlimited){game.items.push(draw(game.scope,1)[0]);renderQuestion()}
- else if(game.i===game.n)finish();else renderQuestion();
+ if(!game.unlimited&&game.i===game.n){finish();return}
+ if(!game.challenge){const next=draw(game.scope,1,game.unlimited?[]:game.items.map(q=>q.id))[0];if(!next){finish();return}game.items.push(next)}
+ renderQuestion();
 }
 // Keep completed rounds separate from accumulated stats. Restoring never awards points again.
 function routeChallenge(){try{return new URL(location.href).searchParams.get('challenge')||''}catch{return ''}}
@@ -121,7 +161,7 @@ function finish(){
  if(game.done||!game.results.length)return;
  game.done=true;const count=game.results.length,right=game.results.filter(r=>r.right).length,percent=pct(right,count),label=rank(percent),key=game.scope+':'+(game.unlimited?'unlimited':count);
  state.total+=game.score;state.answered+=count;state.correct+=right;state.games=(state.games||0)+1;state.best[key]=Math.max(state.best[key]||0,game.score);
- state.records.unshift({scope:game.scope,count,mode:game.unlimited?'unlimited':game.challenge?'challenge':'fixed',score:game.score,correct:right,rank:label,at:Date.now()});state.records=state.records.slice(0,100);persist();
+ state.records.unshift({scope:game.scope,count,mode:game.unlimited?'unlimited':game.challenge?'challenge':'fixed',score:game.score,correct:right,rank:label,at:Date.now()});state.records=state.records.slice(0,100);syncCycles();persist();
  saveResult();renderResult();scrollToQuiz(panel);
 }
 function renderResult(extra=''){
@@ -274,7 +314,7 @@ function parseChallenge(){
 const restored=restoreResult();
 Promise.all([fetch('/quiz/questions.json').then(r=>{if(!r.ok)throw Error();return r.json()}),fetch('/facts-index.json').then(r=>{if(!r.ok)throw Error();return r.json()})]).then(([data,catalog])=>{
  const live=new Map(catalog.facts.map(f=>[String(f.id),f]));
- bank=data.filter(q=>live.has(String(q.post_id))&&q.kind==='mcq'&&Array.isArray(q.answers)&&q.answers.length===4&&Number.isInteger(q.correct)&&q.correct>=0&&q.correct<4).map(q=>({...q,slug:live.get(String(q.post_id)).slug,topics:live.get(String(q.post_id)).topics}));
+ bank=data.filter(q=>live.has(String(q.post_id))&&q.kind==='mcq'&&Array.isArray(q.answers)&&q.answers.length===4&&Number.isInteger(q.correct)&&q.correct>=0&&q.correct<4).map(q=>({...q,slug:live.get(String(q.post_id)).slug,topics:q.category_override&&q.category_override!=='all'&&Object.hasOwn(topics,q.category_override)?[q.category_override]:live.get(String(q.post_id)).topics}));
  if(restored)return;
  if(!bank.length){panel.innerHTML='<h2>Questions coming soon</h2><p>Check back when more questions have been reviewed.</p>';return}
  setup(false);parseChallenge();
