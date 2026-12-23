@@ -316,7 +316,7 @@ function parseChallenge(){
  }catch{note.textContent='This challenge is invalid or some questions are no longer available.'}
 }
 const restored=restoreResult();
-Promise.all([fetch('/quiz/questions.json').then(r=>{if(!r.ok)throw Error();return r.json()}),fetch('/facts-index.json').then(r=>{if(!r.ok)throw Error();return r.json()})]).then(([data,catalog])=>{
+Promise.all([fetch('/quiz/questions.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error();return r.json()}),fetch('/facts-index.json').then(r=>{if(!r.ok)throw Error();return r.json()})]).then(([data,catalog])=>{
  const live=new Map(catalog.facts.map(f=>[String(f.id),f]));
  bank=data.filter(q=>live.has(String(q.post_id))&&q.kind==='mcq'&&Array.isArray(q.answers)&&q.answers.length===4&&Number.isInteger(q.correct)&&q.correct>=0&&q.correct<4).map(q=>({...q,slug:live.get(String(q.post_id)).slug,topics:q.category_override&&q.category_override!=='all'&&Object.hasOwn(topics,q.category_override)?[q.category_override]:live.get(String(q.post_id)).topics}));
  if(restored)return;
