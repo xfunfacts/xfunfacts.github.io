@@ -1,0 +1,28 @@
+name: B13 retry inconclusive source links
+on:
+  push:
+    branches: ["audit/b13-source-links-20261224"]
+    paths: [".github/workflows/b13-retry.yml"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  retry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: b13-source-link-audit
+          run-id: 51559283090
+          github-token: ${{ github.token }}
+          path: previous
+      - run: python3 .github/scripts/b13-retry.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: b13-retry-and-original-results
+          path: |
+            previous
+            retry-results.json
+          retention-days: 30
