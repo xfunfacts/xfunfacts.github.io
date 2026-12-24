@@ -1,0 +1,29 @@
+name: B13 validate stage 3 replacements
+on:
+  push:
+    branches: ["audit/b13-source-links-20261224"]
+    paths: [".github/workflows/b13-stage3-new-links.yml"]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 - <<'PY'
+          import importlib.util,json,collections,concurrent.futures
+          from urllib.parse import urldefrag
+          spec=importlib.util.spec_from_file_location("audit",".github/scripts/b13-readonly-link-audit.py")
+          audit=importlib.util.module_from_spec(spec);spec.loader.exec_module(audit)
+          targets=json.loads("[{\"id\":\"302\",\"name\":\"University of Northampton Research Explorer - Social Bonds in Dairy Cattle\",\"url\":\"https://pure.northampton.ac.uk/en/studentTheses/social-bonds-in-dairy-cattle-the-effect-of-dynamic-group-systems--2/\"},{\"id\":\"824\",\"name\":\"Journal of Construction Engineering and Project Management - The Great Wall of China in Jinshanling\",\"url\":\"https://doi.org/10.6106/JCEPM.2017.3.30.037\"},{\"id\":\"824\",\"name\":\"Yang, Tan and Tan - Author-uploaded full text of the Jinshanling study\",\"url\":\"https://www.researchgate.net/publication/318704953_The_Ancient_Construction_Materials_and_Methods_The_Great_Wall_of_China_in_Jinshanling_as_a_Case_Study\"},{\"id\":\"1306\",\"name\":\"Institute of Physics - Egg-stra Tough\",\"url\":\"https://spark.iop.org/egg-stra-tough\"},{\"id\":\"1306\",\"name\":\"Springfield Museums - The Unbreakable Egg Experiment\",\"url\":\"https://springfieldmuseums.org/wp-content/uploads/2020/04/unbreakable-egg-instructions.pdf#page=1\"},{\"id\":\"1520\",\"name\":\"Virtual State Museum Mecklenburg-Vorpommern - Model of a Heinkel He 178\",\"url\":\"https://landesmuseum-mv.de/en/exhibit/model-of-a-heinkel-he-178-turbo-jet-aeroplane/\"},{\"id\":\"1520\",\"name\":\"Smithsonian National Air and Space Museum - First Jet Plane\",\"url\":\"https://howthingsfly.si.edu/ask-an-explainer/when-did-we-see-first-jet-plane-what-plane-was-it\"},{\"id\":\"1862\",\"name\":\"Shedd Aquarium - Giant Pacific Octopus\",\"url\":\"https://www.sheddaquarium.org/animals/octopus\"},{\"id\":\"2165\",\"name\":\"Astronomy and the Humanities - Cultural Names for the Milky Way\",\"url\":\"https://www.astrohum.org/newsletters/newsletter_2025_c.pdf#page=4\"},{\"id\":\"2246\",\"name\":\"Journal of Anatomy - Human Plica Semilunaris and the Third Eyelid Remnant\",\"url\":\"https://pmc.ncbi.nlm.nih.gov/articles/PMC1571479/\"},{\"id\":\"2246\",\"name\":\"IMAIOS e-Anatomy - Plica Semilunaris of Conjunctiva\",\"url\":\"https://www.imaios.cn/en/e-anatomy/anatomical-structures/plica-semilunaris-of-conjunctiva-1557867356\"},{\"id\":\"2401\",\"name\":\"Dictionary of Irish Biography - Annie Moore\",\"url\":\"https://www.dib.ie/node/21652\"},{\"id\":\"2496\",\"name\":\"Robert C. Williams Museum of Papermaking - Early Papermaking\",\"url\":\"https://paper.gatech.edu/early-papermaking\"},{\"id\":\"2720\",\"name\":\"WIPO Lex - Constitution of Nepal, Schedule 1 (National Flag)\",\"url\":\"https://www.wipo.int/wipolex/en/legislation/details/16153\"},{\"id\":\"2749\",\"name\":\"Science Panel for the Amazon - Chapter 5: The Physical Hydroclimate System of the Amazon\",\"url\":\"https://eng-ar21.sp-amazon.org/220511%20SPA%202021%20Part%20I%20%28English%29.pdf#page=187\"},{\"id\":\"2763\",\"name\":\"National Park Service - Great Basin National Park Foundation Document Overview\",\"url\":\"https://npshistory.com/publications/foundation-documents/grba-fd-overview.pdf#page=2\"},{\"id\":\"2763\",\"name\":\"U.S. Department of the Interior - Great Basin Land Management Testimony\",\"url\":\"https://www.nps.gov/pore/learn/nature/upload/climatechange_resources_congressionaltestimony_pellant_070426.pdf#page=1\"},{\"id\":\"2887\",\"name\":\"Exploratorium - Take an Egg for a Spin\",\"url\":\"https://annex.exploratorium.edu/cooking/eggs/activity-spin.html\"},{\"id\":\"2887\",\"name\":\"University of Worcester - Physics Tricks\",\"url\":\"https://www.worc.ac.uk/documents/Physics-tricks.pdf#page=22\"},{\"id\":\"3087\",\"name\":\"Export-Import Bank of India - Toy Industry in India: A Global Perspective\",\"url\":\"https://www.eximbankindia.in/Assets/Dynamic/PDF/Publication-Resources/ResearchPapers/OP/197file.pdf#page=28\"},{\"id\":\"3087\",\"name\":\"World Bank - Tales from the Development Frontier\",\"url\":\"https://documents1.worldbank.org/curated/en/376241468219569121/pdf/Tales-from-the-development-frontier.pdf#page=154\"}]")
+          def run(t):
+              r=audit.check(urldefrag(t["url"])[0])
+              return {**t,"result":r}
+          with concurrent.futures.ThreadPoolExecutor(max_workers=16) as pool:
+              result=list(pool.map(run,targets))
+          for r in result:
+              print("STAGE3_NEW "+json.dumps(r,ensure_ascii=False),flush=True)
+          
+          PY
