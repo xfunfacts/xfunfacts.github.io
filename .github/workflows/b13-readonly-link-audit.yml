@@ -1,0 +1,25 @@
+name: B13 read-only public source audit
+on:
+  push:
+    branches: ['audit/b13-source-links-20261224']
+    paths: ['.github/workflows/b13-readonly-link-audit.yml']
+permissions:
+  contents: read
+jobs:
+  sources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Scan public source URLs
+        run: python3 .github/scripts/b13-readonly-link-audit.py --workers 48
+      - name: Save audit results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: b13-source-link-audit
+          path: audit-results/
+          retention-days: 1
