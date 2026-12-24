@@ -1,0 +1,30 @@
+name: B13 verify second batch source links
+on:
+  push:
+    branches: ["audit/b13-source-links-20261224"]
+    paths: [".github/workflows/b13-verify-final.yml"]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 - <<'PY'
+          import importlib.util,json,collections,concurrent.futures
+          from urllib.parse import urldefrag
+          spec=importlib.util.spec_from_file_location("audit", ".github/scripts/b13-readonly-link-audit.py")
+          audit=importlib.util.module_from_spec(spec);spec.loader.exec_module(audit)
+          targets=json.loads("[{\"post_id\":\"131\",\"name\":\"Niabi Zoo - Ostrich Animal Facts\",\"url\":\"https://www.niabizoo.com/wp-content/uploads/2023/01/Ostrich.pdf#page=1\"},{\"post_id\":\"690\",\"name\":\"Natural History Museum Bern - World Spider Catalog\",\"url\":\"https://wsc.nmbe.ch/\"},{\"post_id\":\"833\",\"name\":\"National Research Council of Italy - Information Technology Applications in Monitoring the Great Wall\",\"url\":\"https://www.cnr.it/sites/default/files/public/media/attivita/editoria/collana_china/Libro_CNR-CACH_Vol_3_2018.pdf#page=193\"},{\"post_id\":\"833\",\"name\":\"State Council of China - Conservation of the Great Wall\",\"url\":\"https://english.www.gov.cn/news/202312/08/content_WS65731632c6d0868f4e8e2027.html\"},{\"post_id\":\"1280\",\"name\":\"University of Arizona - Mathematics News, The Crack of a Whip\",\"url\":\"https://www.math.arizona.edu/sites/default/files/2024-06/mathnews_2002_fall.pdf#page=4\"},{\"post_id\":\"1402\",\"name\":\"NOAA Ocean Today - Hurricane Hunters\",\"url\":\"https://oceantoday.noaa.gov/hurricanehunters/welcome.html\"},{\"post_id\":\"1407\",\"name\":\"Russia's Frozen Frontier - The Environment: Ice-Box and El Dorado\",\"url\":\"https://api.pageplace.de/preview/DT0400.9781849664387_A24192531/preview-9781849664387_A24192531.pdf#page=24\"},{\"post_id\":\"1407\",\"name\":\"University of Alaska Fairbanks - Ice Fog: Low Temperature Air Pollution\",\"url\":\"https://scholarworks.alaska.edu/uaf_gi_reports/56/\"},{\"post_id\":\"1433\",\"name\":\"World Meteorological Organization - World Weather and Climate Extremes Records\",\"url\":\"https://wmo.int/sites/default/files/2024-07/Table_Records_02Jul2024.pdf#page=5\"},{\"post_id\":\"1464\",\"name\":\"CarsGuide - Jeep Easter Eggs\",\"url\":\"https://www.carsguide.com.au/car-advice/jeep-easter-eggs-we-reveal-the-hidden-design-surprises-98930\"},{\"post_id\":\"1657\",\"name\":\"International Tennis Federation - Ball Approval Tests\",\"url\":\"https://www.itftennis.com/media/2100/balls-ball-approval-tests.pdf#page=1\"},{\"post_id\":\"1781\",\"name\":\"Dolphin Research Center - Acoustics\",\"url\":\"https://dolphins.org/dolphin-information/acoustics/\"},{\"post_id\":\"2121\",\"name\":\"University of Waterloo CEMC - English Letter Frequency\",\"url\":\"https://cemc.uwaterloo.ca/sites/default/files/documents/2024/Grade6_20220330_Cryptography.html\"},{\"post_id\":\"2136\",\"name\":\"University of Waterloo CEMC - English Letter Frequency\",\"url\":\"https://cemc.uwaterloo.ca/sites/default/files/documents/2024/Grade6_20220330_Cryptography.html\"},{\"post_id\":\"2433\",\"name\":\"Northwestern University - Caravans of Gold: Florin\",\"url\":\"https://caravans.library.northwestern.edu/works/29/\"},{\"post_id\":\"2438\",\"name\":\"Élysée - 60th Anniversary of Women's Voting Rights\",\"url\":\"https://www.elysee.fr/jacques-chirac/2004/04/21/message-de-m-jacques-chirac-president-de-la-republique-sur-legalite-des-droits-en-matiere-professionnelle-et-dans-la-vie-publique-paris-le-21-avril-2004\"},{\"post_id\":\"2452\",\"name\":\"German History in Documents and Images - The Golden Bull (1356)\",\"url\":\"https://germanhistorydocs.org/from-the-reformations-to-the-thirty-years-war-1500-1648/the-golden-bull-1356\"},{\"post_id\":\"2472\",\"name\":\"University System of New Hampshire - Columbian Exchange (1492-1800)\",\"url\":\"https://sites.usnh.edu/hoslac/columbian-exchange-1492-1800/\"},{\"post_id\":\"2533\",\"name\":\"National Research Council of Italy - Information Technology Applications in Monitoring the Great Wall\",\"url\":\"https://www.cnr.it/sites/default/files/public/media/attivita/editoria/collana_china/Libro_CNR-CACH_Vol_3_2018.pdf#page=193\"},{\"post_id\":\"2914\",\"name\":\"Alliance Global Group - 2024 Definitive Information Statement, McDonald's Philippines\",\"url\":\"https://www.allianceglobalinc.com/sites/default/files/2025-05/Amended%20Definitive%20Information%20Statement%20for%202024%20ASM.pdf#page=48\"},{\"post_id\":\"3058\",\"name\":\"Japan Ministry of Land, Infrastructure, Transport and Tourism - Composition of Japanese Islands\",\"url\":\"https://www.mlit.go.jp/kokudoseisaku/chirit/content/001477518.pdf#page=1\"},{\"post_id\":\"3058\",\"name\":\"Statistics Bureau of Japan - Japan Statistical Yearbook 2027, Land and Climate\",\"url\":\"https://www.stat.go.jp/english/data/nenkan/76nenkan/pdf/01e.pdf#page=4\"}]")
+          refs=collections.defaultdict(list)
+          for r in targets: refs[urldefrag(r['url'])[0]].append(r)
+          counts=collections.Counter()
+          with concurrent.futures.ThreadPoolExecutor(max_workers=12) as ex:
+            for r in ex.map(audit.check,refs):
+              r["refs"]=refs[r["url"]]
+              counts[r["status"]]+=1
+              print("FINAL_TARGET "+json.dumps(r,ensure_ascii=False),flush=True)
+          print("FINAL_SUMMARY "+json.dumps(dict(counts)),flush=True)
+          PY
