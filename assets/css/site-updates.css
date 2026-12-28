@@ -450,3 +450,32 @@ html[data-ff-theme=dark] { --ff-border:#64748b; }
 @media (max-width: 379px) {
   .ff-feature--random[data-ff-feature] .ff-feature__body { --shuffle-width: 8rem; }
 }
+
+/* Homepage polish: denser section rhythm and readable full-width feature text. */
+#content > .ff-container > .ff-section[aria-labelledby="ff-topics-title"] {
+  padding-top: calc(var(--section-gap) * .75);
+}
+#content > .ff-container > .ff-section.ff-home-collections,
+#content > .ff-container > .ff-section.ff-popular {
+  padding-top: calc(var(--section-gap) * .5);
+}
+#content .ff-section.ff-home-collections .ff-section__head {
+  row-gap: 16px;
+  column-gap: 14px;
+}
+#content .ff-section.ff-popular .ff-popular__actions {
+  margin-top: calc(44px * .6666667);
+}
+.ff-feature--home[data-ff-feature] .ff-feature__media {
+  margin-block-start: 26px;
+}
+.ff-feature--home[data-ff-feature] :is(.ff-feature__title, .ff-feature__desc) {
+  width: 100%;
+  max-width: 100%;
+}
+.ff-feature--home[data-ff-feature] .ff-feature__desc {
+  text-align: justify;
+  text-align-last: start;
+  -webkit-hyphens: auto;
+  hyphens: auto;
+}

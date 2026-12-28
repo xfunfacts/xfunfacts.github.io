@@ -1074,3 +1074,21 @@ $(function () {
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();
+
+/* Header brand: keep a single accessible home link across legacy routes. */
+(function () {
+  function updateHeaderBrand() {
+    document.querySelectorAll('.ff-header a.ff-logo').forEach(function (logo) {
+      var word = logo.querySelector('.ff-logo__word');
+      if (word) word.textContent = 'xFunFacts';
+      logo.setAttribute('aria-label', 'random fun facts');
+      var image = logo.querySelector('img');
+      if (image) image.setAttribute('alt', 'random fun facts');
+    });
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', updateHeaderBrand);
+  } else {
+    updateHeaderBrand();
+  }
+})();
