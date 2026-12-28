@@ -1092,3 +1092,28 @@ $(function () {
     updateHeaderBrand();
   }
 })();
+
+/* Existing collection pages may have a lazy, full-size JPG cover. Prioritize
+   just that one image and keep the verified original as a fallback. */
+(function () {
+  function priorityCollectionCover() {
+    var img = document.querySelector('img.ff-collection-cover');
+    if (!img) return;
+    img.loading = 'eager';
+    img.setAttribute('fetchpriority', 'high');
+    var tried = false;
+    function retryCover() {
+      if (tried || img.hasAttribute('srcset') ||
+          !window.FunFactsPages || !window.FunFactsPages.adaptImage) return;
+      tried = true;
+      window.FunFactsPages.adaptImage(img, 'feature');
+    }
+    img.addEventListener('error', retryCover);
+    if (img.complete && !img.naturalWidth) retryCover();
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', priorityCollectionCover);
+  } else {
+    priorityCollectionCover();
+  }
+})();
