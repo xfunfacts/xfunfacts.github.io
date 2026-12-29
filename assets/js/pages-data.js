@@ -120,6 +120,12 @@
     return fact;
   }
 
+  // Quiz requires only the current public identities, slugs and topic masks.
+  // Keep the same release check and authoritative fallback as Next Random.
+  function quizCatalog() {
+    return !fast || loading ? load() : index('next').catch(load);
+  }
+
   async function nextSlug(scope, id) {
     const data = !fast || loading ? await load() : await index('next').catch(load);
     const plan = randomPlan(data, scope, id);
@@ -660,5 +666,5 @@
     return link;
   }
 
-  window.FunFactsPages = { load, warm, suggest, searchSession, searchCardImages, savedData, moreData, adaptImage, nextSlug, featureData, dailyFact, homeFact, byId, factUrl, search, scopedFacts, randomPlan, randomValid, commitRandom, fillFeature, card };
+  window.FunFactsPages = { load, warm, suggest, searchSession, searchCardImages, savedData, moreData, adaptImage, nextSlug, quizCatalog, featureData, dailyFact, homeFact, byId, factUrl, search, scopedFacts, randomPlan, randomValid, commitRandom, fillFeature, card };
 }());
