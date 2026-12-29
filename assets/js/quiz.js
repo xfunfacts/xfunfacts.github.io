@@ -36,6 +36,25 @@ const factURL=q=>{
  const url='https://xfunfacts.github.io/'+encodeURIComponent(q.slug)+'/';
  return isKidsScope(game?.scope)&&inScope(q,game.scope)?url+'?kids='+encodeURIComponent(game.scope):url;
 };
+// Seed the same-origin child tab before navigation. This also works while a
+// previously cached article script does not yet recognize the kids query parameter.
+function openScopedFact(event){
+ if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+ const a=event.target?.closest?.('a[href]');if(!a||a.target!=='_blank')return;
+ let url;try{url=new URL(a.href,location.href)}catch{return}
+ const scope=url.searchParams.get('kids');
+ if(url.origin!==location.origin||!isKidsScope(scope)||!/^\/[a-z0-9-]+\/$/.test(url.pathname))return;
+ let child;
+ try{
+  child=window.open('about:blank','_blank');
+  if(!child)return;
+  child.sessionStorage.setItem('ff_scope',scope);
+  child.opener=null;
+  child.location.replace(url.href);
+  event.preventDefault();
+ }catch{try{child?.close()}catch{}}
+}
+panel?.addEventListener?.('click',openScopedFact);
 const quizURL=()=>{let u=new URL(location.href);u.search='';u.hash='';if(isKidsScope(game?.scope||currentScope))u.searchParams.set('topic',game?.scope||currentScope);return u};
 const scrollToQuiz=el=>{if(el?.scrollIntoView)el.scrollIntoView({block:'start',behavior:'auto'})};
 function scoreStats(){
