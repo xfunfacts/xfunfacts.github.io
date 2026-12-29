@@ -222,13 +222,31 @@
     return {next};
   }
 
-  async function savedData(ids) {
-    if (!fast || loading || ids.length > 8) return load();
+  // Saved only needs the visible prefix, while the identity index can count
+  // every still-published bookmark without downloading its detail record.
+  // Bound the cache and number of bucket requests; larger batches use the
+  // authoritative catalog just as before.
+  const savedParts = new Map();
+  let savedCatalog;
+  async function savedData(ids, limit) {
+    if (!fast || loading || (limit === undefined && ids.length > 8)) return load();
     try {
       const data = await index('ids');
       const valid = ids.filter(id => byId(data).has(id));
-      const facts = await Promise.all(valid.map(id => details(data, id)));
-      return {topics: data.topics, facts};
+      const visible = valid.slice(0, limit);
+      const buckets = new Set(visible.map(id => id % 128));
+      if (buckets.size > 32) return load();
+      if (savedCatalog !== data.catalog) {
+        savedParts.clear();
+        savedCatalog = data.catalog;
+      }
+      // Keep promises for the visible prefix (including Load more), but never
+      // retain details for every bookmark in a long-lived tab.
+      for (const key of savedParts.keys()) {
+        if (!buckets.has(key)) savedParts.delete(key);
+      }
+      const facts = await Promise.all(visible.map(id => details(data, id, savedParts)));
+      return {topics: data.topics, facts, total: valid.length};
     } catch { return load(); }
   }
 

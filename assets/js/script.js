@@ -740,10 +740,13 @@ $(function () {
       return;
     }
     if (!savedGrid.childElementCount) savedStatus.textContent = 'Loading saved facts…';
-    (pages.savedData ? pages.savedData(ids) : pages.load()).then(function (data) {
+    (pages.savedData ? pages.savedData(ids, savedLimit) : pages.load()).then(function (data) {
       if (revision !== savedRevision) return;
       var byId = pages.byId ? pages.byId(data) : new Map(data.facts.map(function (fact) { return [fact.id, fact]; }));
       var facts = ids.map(function (id) { return byId.get(id); }).filter(Boolean);
+      // Older cached data scripts and the full-catalog fallback return all
+      // matching records; the bounded Saved path returns an explicit count.
+      var total = Number.isSafeInteger(data.total) ? data.total : facts.length;
       var fragment = document.createDocumentFragment();
       facts.slice(0, savedLimit).forEach(function (fact) {
         var item = document.createElement('div');
@@ -758,9 +761,9 @@ $(function () {
         fragment.append(item);
       });
       savedGrid.replaceChildren(fragment);
-      savedStatus.textContent = facts.length ? facts.length + (facts.length === 1 ? ' saved fact' : ' saved facts') :
+      savedStatus.textContent = total ? total + (total === 1 ? ' saved fact' : ' saved facts') :
         'Your saved facts are no longer in the catalog.';
-      savedMore.hidden = facts.length <= savedLimit;
+      savedMore.hidden = total <= savedLimit;
       savedEmpty.hidden = !!facts.length;
       markRead();
       if (typeof focusIndex === 'number') {
