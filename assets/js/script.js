@@ -308,6 +308,14 @@ $(function () {
   } else {
     try { scope = (session && session.getItem(SCOPE_KEY)) || 'all'; } catch (e) { scope = 'all'; }
   }
+  // A Kids Quiz answer can open an article in a fresh tab. Preserve its
+  // explicitly selected Kids scope without changing the article canonical URL.
+  if (factId) {
+    var explicitKids = new URLSearchParams(window.location.search).get('kids');
+    if (/^fun-facts-for-kids(?::(?:animals|science-nature|space|places|people-history|culture-life))?$/.test(explicitKids || '')) {
+      saveScope(explicitKids);
+    }
+  }
 
   var $feature = $('[data-ff-feature][data-ff-id]').first();
   var chips = Array.from(document.querySelectorAll('.ff-chip[data-ff-inplace]'));
@@ -384,11 +392,32 @@ $(function () {
       var facts = pages.scopedFacts(data, selection);
       replacement.querySelector('#ff-grid-title').textContent = data.topics[topic] + ' facts for kids';
       replacement.querySelector('.ff-section__meta').textContent = facts.length + (facts.length === 1 ? ' fact' : ' facts');
-      replacement.querySelector('.ff-grid').replaceChildren(...facts.map(function (fact) {
-        return pages.card(data, fact);
-      }));
+      var grid = replacement.querySelector('.ff-grid');
+      grid.replaceChildren();
       var pager = replacement.querySelector('.ff-pager');
       if (pager) pager.remove();
+      // Keep the Kids intersection responsive even for hundreds of results.
+      var more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'ff-btn ff-btn--tint';
+      var shown = 0, step = 12, meta = replacement.querySelector('.ff-section__meta');
+      function appendKids() {
+        var batch = facts.slice(shown, shown + step);
+        grid.append(...batch.map(function (fact) { return pages.card(data, fact); }));
+        shown += batch.length;
+        meta.textContent = shown.toLocaleString('en-US') + ' of ' + facts.length.toLocaleString('en-US') + ' facts';
+        more.hidden = shown >= facts.length;
+        if (more.hidden && document.activeElement === more) {
+          var last = grid.lastElementChild?.querySelector('a[href]');
+          if (last) last.focus();
+        }
+        markRead();
+      }
+      more.textContent = 'Load more';
+      more.setAttribute('aria-label', 'Load more kids facts');
+      more.addEventListener('click', appendKids);
+      replacement.appendChild(more);
+      appendKids();
     }
     kidsList.replaceWith(replacement);
     kidsList = replacement;
@@ -673,7 +702,7 @@ $(function () {
       } else if (!pages.commitRandom(result.plan)) {
         return pages.nextSlug(scope, id).then(choose);
       } else {
-        window.location.href = pages.factUrl(result.slug);
+        window.location.href = pages.factUrl(result.slug) + (scope.startsWith('fun-facts-for-kids') ? '?kids=' + encodeURIComponent(scope) : '');
       }
     }
     var valid = prepared && prepared.scope === scope && pages.randomValid(prepared.result.plan);

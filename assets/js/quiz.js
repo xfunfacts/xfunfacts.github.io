@@ -3,6 +3,23 @@
 'use strict';
 const $=id=>document.getElementById(id), panel=$('quiz-panel'), overview=$('quiz-overview'), note=$('quiz-note');
 const KEY='xff.quiz.v1', RKEY='xff.quiz.completed.v3', topics={'all':'Random Quiz','science-nature':'Science & Nature','space':'Space','places':'Places','people-history':'People & History','culture-life':'Culture & Life','animals':'Animals','fun-facts-for-kids':'Fun Facts For Kids'};
+const KIDS='fun-facts-for-kids';
+const ordinary=Object.keys(topics).filter(t=>t!=='all'&&t!==KIDS);
+for(const t of ordinary)topics[KIDS+':'+t]='Kids: '+topics[t];
+const isKidsScope=s=>s===KIDS||ordinary.some(t=>s===KIDS+':'+t);
+function requestedKidsScope(){try{const s=new URL(location.href).searchParams.get('topic');return isKidsScope(s)?s:''}catch{return ''}}
+const entryScope=requestedKidsScope();
+function visibleTopics(){
+ return Object.entries(topics).filter(([t])=>entryScope?isKidsScope(t):!t.includes(':'));
+}
+function inScope(q,scope){
+ if(scope==='all')return true;
+ if(isKidsScope(scope)){
+  const actual=q.kidsTopics||q.topics;
+  return actual.includes(KIDS)&&(scope===KIDS||actual.includes(scope.split(':')[1]));
+ }
+ return q.topics.includes(scope);
+}
 const RANKS=[{min:100,icon:'🏆',name:'Fun Facts Master',range:'100%'},{min:80,icon:'🌟',name:'Excellent',range:'80–99%'},{min:60,icon:'👏',name:'Great Job',range:'60–79%'},{min:40,icon:'👍',name:'Good Effort',range:'40–59%'},{min:0,icon:'💪',name:'Keep Learning',range:'0–39%'}];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const read=()=>{try{return JSON.parse(localStorage.getItem(KEY))||{}}catch{return {}}};
@@ -13,10 +30,13 @@ const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(M
 const rankInfo=p=>RANKS.find(r=>p>=r.min)||RANKS[RANKS.length-1];
 const rank=p=>{const r=rankInfo(p);return r.icon+' '+r.name};
 const pct=(right,count)=>count?Math.floor(right/count*100):0;
-let bank=[], game=null, challenge=null, currentScope='all', currentCount=5;
+let bank=[], game=null, challenge=null, currentScope=entryScope||'all', currentCount=5;
 const btn=(title,id,primary=false)=>'<button type="button" id="'+id+'" class="ff-btn '+(primary?'ff-btn--primary':'ff-btn--tint')+'">'+title+'</button>';
-const factURL=q=>'https://xfunfacts.github.io/'+encodeURIComponent(q.slug)+'/';
-const quizURL=()=>{let u=new URL(location.href);u.search='';u.hash='';return u};
+const factURL=q=>{
+ const url='https://xfunfacts.github.io/'+encodeURIComponent(q.slug)+'/';
+ return isKidsScope(game?.scope)&&inScope(q,game.scope)?url+'?kids='+encodeURIComponent(game.scope):url;
+};
+const quizURL=()=>{let u=new URL(location.href);u.search='';u.hash='';if(isKidsScope(game?.scope||currentScope))u.searchParams.set('topic',game?.scope||currentScope);return u};
 const scrollToQuiz=el=>{if(el?.scrollIntoView)el.scrollIntoView({block:'start',behavior:'auto'})};
 function scoreStats(){
  const acc=pct(state.correct,state.answered);
@@ -35,7 +55,7 @@ function installBank(rows){
  for(const q of bank)if(!questionIds.has(q.id))questionIds.set(q.id,q);
 }
 function pool(scope){
- if(!pools.has(scope))pools.set(scope,scope==='all'?bank:bank.filter(q=>q.topics.includes(scope)));
+ if(!pools.has(scope))pools.set(scope,scope==='all'?bank:bank.filter(q=>inScope(q,scope)));
  return pools.get(scope);
 }
 function refreshCounts(){
@@ -48,13 +68,13 @@ function refreshCounts(){
  const b=state.best[$('quiz-topic').value+':'+select.value];$('quiz-best').textContent=b===undefined?'No personal best for this round yet.':'Personal best: '+b+' points';
 }
 function bankCounts(){
- const items=Object.entries(topics).map(([k,v])=>[k==='all'?'Total questions':v,pool(k).length]);
+ const items=visibleTopics().map(([k,v])=>[k==='all'?'Total questions':v,pool(k).length]);
  return '<div class="quiz-stats" aria-label="Quiz question bank">'+items.map(([k,v])=>'<div class="quiz-stat"><strong>'+v.toLocaleString('en-US')+'</strong><span>'+esc(k)+'</span></div>').join('')+'</div>';
 }
 function setup(clear=true){
  if(clear)clearResult();game=null;overview.hidden=false;
- panel.innerHTML='<h2>Choose your quiz</h2>'+bankCounts()+'<div class="quiz-fields"><label>Topic<select id="quiz-topic">'+Object.entries(topics).map(([k,v])=>'<option value="'+k+'">'+esc(v)+' ('+pool(k).length.toLocaleString('en-US')+')</option>').join('')+'</select></label><label>Questions<select id="quiz-count"><option>5</option><option>10</option><option>20</option><option value="unlimited">∞ Unlimited</option></select></label></div><p id="quiz-available" class="quiz-note"></p><p id="quiz-best" class="quiz-note"></p><div class="quiz-actions">'+btn('Start Quiz','quiz-start',true)+'</div>';
- $('quiz-topic').value=currentScope;$('quiz-count').value=String(currentCount);
+ panel.innerHTML='<h2>Choose your quiz</h2>'+bankCounts()+'<div class="quiz-fields"><label>Topic<select id="quiz-topic">'+visibleTopics().map(([k,v])=>'<option value="'+k+'">'+esc(v)+' ('+pool(k).length.toLocaleString('en-US')+')</option>').join('')+'</select></label><label>Questions<select id="quiz-count"><option>5</option><option>10</option><option>20</option><option value="unlimited">∞ Unlimited</option></select></label></div><p id="quiz-available" class="quiz-note"></p><p id="quiz-best" class="quiz-note"></p><div class="quiz-actions">'+btn('Start Quiz','quiz-start',true)+'</div>';
+ $('quiz-topic').value=visibleTopics().some(([k])=>k===currentScope)?currentScope:(entryScope||'all');$('quiz-count').value=String(currentCount);
  $('quiz-topic').onchange=refreshCounts;$('quiz-count').onchange=refreshCounts;
  $('quiz-start').onclick=()=>{const v=$('quiz-count').value;start($('quiz-topic').value,v==='unlimited'?v:Number(v))};
  achievementPanel();refreshCounts();
@@ -70,7 +90,11 @@ function usedIn(scope){
  const ids=idsIn(scope);
  return new Set(Array.isArray(state.cycles[scope])?state.cycles[scope].filter(id=>ids.has(id)):[]);
 }
-function questionScopes(q){return ['all',...q.topics.filter(t=>Object.hasOwn(topics,t)&&t!=='all')]}
+function questionScopes(q){
+ const scopes=['all',...q.topics.filter(t=>ordinary.includes(t))];
+ for(const s of [KIDS,...ordinary.map(t=>KIDS+':'+t)])if(inScope(q,s))scopes.push(s);
+ return scopes;
+}
 function markSeen(q){
  for(const scope of questionScopes(q)){
   const used=usedIn(scope);
@@ -144,7 +168,7 @@ function nextQuestion(){
  renderQuestion();
 }
 // Keep completed rounds separate from accumulated stats. Restoring never awards points again.
-function routeChallenge(){try{return new URL(location.href).searchParams.get('challenge')||''}catch{return ''}}
+function routeChallenge(){try{return new URL(location.href).searchParams.get('challenge')||(entryScope?'topic='+entryScope:'')}catch{return ''}}
 function resultStores(){const stores=[];try{if(typeof sessionStorage!=='undefined')stores.push(sessionStorage)}catch{}try{if(typeof localStorage!=='undefined')stores.push(localStorage)}catch{}return stores}
 function clearResult(){for(const store of resultStores()){try{store.removeItem(RKEY)}catch{}}}
 function savedResult(){
@@ -316,7 +340,7 @@ function decodeChallenge(raw){
    const hex=Array.from(bytes,x=>x.charCodeAt(0).toString(16).padStart(2,'0')).join('');ids=hex.match(/.{24}/g)
  }else throw Error('Invalid version');
  if(!Number.isInteger(d.score)||d.score<0||d.score>ids.length*10||d.score%10!==0||!Object.hasOwn(topics,d.scope))throw Error('Invalid score');
- const questions=ids.map(id=>questionIds.get(id));if(questions.some(q=>!q||(d.scope!=='all'&&!q.topics.includes(d.scope))))throw Error('Questions unavailable');
+ const questions=ids.map(id=>questionIds.get(id));if(questions.some(q=>!q||!inScope(q,d.scope)||(entryScope&&!isKidsScope(d.scope))))throw Error('Questions unavailable');
  return {...d,ids,questions};
 }
 function parseChallenge(){
@@ -334,8 +358,11 @@ function loadQuizCatalog(){
 const restored=restoreResult();
 Promise.all([fetch('/quiz/questions.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error();return r.json()}),loadQuizCatalog()]).then(([data,catalog])=>{
  const live=new Map(catalog.facts.map(f=>[String(f.id),f]));
- installBank(data.filter(q=>live.has(String(q.post_id))&&q.kind==='mcq'&&Array.isArray(q.answers)&&q.answers.length===4&&Number.isInteger(q.correct)&&q.correct>=0&&q.correct<4).map(q=>({...q,slug:live.get(String(q.post_id)).slug,topics:q.category_override&&q.category_override!=='all'&&Object.hasOwn(topics,q.category_override)?[q.category_override]:live.get(String(q.post_id)).topics})));
+ installBank(data.filter(q=>live.has(String(q.post_id))&&q.kind==='mcq'&&Array.isArray(q.answers)&&q.answers.length===4&&Number.isInteger(q.correct)&&q.correct>=0&&q.correct<4).map(q=>({...q,slug:live.get(String(q.post_id)).slug,kidsTopics:live.get(String(q.post_id)).topics,topics:q.category_override&&q.category_override!=='all'&&Object.hasOwn(topics,q.category_override)?[q.category_override]:live.get(String(q.post_id)).topics})));
  if(restored)return;
+ if(entryScope){
+  const h=document.querySelector('.quiz-intro h1');if(h)h.textContent='Fun Facts Quiz for Kids';
+ }
  if(!bank.length){panel.innerHTML='<h2>Questions coming soon</h2><p>Check back when more questions have been reviewed.</p>';return}
  setup(false);parseChallenge();
 }).catch(()=>{if(restored){note.textContent='You can still share your results. New quizzes require a connection.';return}panel.innerHTML='<h2>Quiz could not load</h2><p><button type="button" id="quiz-retry" class="ff-btn ff-btn--primary">Try again</button></p>';$('quiz-retry').onclick=()=>location.reload()});
