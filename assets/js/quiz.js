@@ -28,7 +28,16 @@ function history(){
 }
 function rankGuide(){return '<details class="quiz-ranks" open><summary>Achievement ranks</summary><div class="quiz-rank-list">'+RANKS.map(r=>'<div><span aria-hidden="true">'+r.icon+'</span><strong>'+r.name+'</strong><small>'+r.range+'</small></div>').join('')+'</div></details>'}
 function achievementPanel(){overview.innerHTML='<h2>Your achievements</h2>'+scoreStats()+rankGuide()+'<h3>Recent games</h3>'+history()}
-function pool(scope){return bank.filter(q=>scope==='all'||q.topics.includes(scope))}
+const pools=new Map(), questionIds=new Map();
+function installBank(rows){
+ bank=rows;pools.clear();scopeIds.clear();questionIds.clear();
+ // Preserve the original find() semantics even if an invalid bank repeats an ID.
+ for(const q of bank)if(!questionIds.has(q.id))questionIds.set(q.id,q);
+}
+function pool(scope){
+ if(!pools.has(scope))pools.set(scope,scope==='all'?bank:bank.filter(q=>q.topics.includes(scope)));
+ return pools.get(scope);
+}
 function refreshCounts(){
  const scope=$('quiz-topic').value;syncCycles();const n=pool(scope).length;let select=$('quiz-count');for(const opt of select.options)opt.disabled=opt.value==='unlimited'?n===0:Number(opt.value)>n;
  if(select.selectedOptions[0]?.disabled)select.value=n?([5,10,20].find(x=>x<=n)||'unlimited'):'';
@@ -307,7 +316,7 @@ function decodeChallenge(raw){
    const hex=Array.from(bytes,x=>x.charCodeAt(0).toString(16).padStart(2,'0')).join('');ids=hex.match(/.{24}/g)
  }else throw Error('Invalid version');
  if(!Number.isInteger(d.score)||d.score<0||d.score>ids.length*10||d.score%10!==0||!Object.hasOwn(topics,d.scope))throw Error('Invalid score');
- const questions=ids.map(id=>bank.find(q=>q.id===id));if(questions.some(q=>!q||!pool(d.scope).includes(q)))throw Error('Questions unavailable');
+ const questions=ids.map(id=>questionIds.get(id));if(questions.some(q=>!q||(d.scope!=='all'&&!q.topics.includes(d.scope))))throw Error('Questions unavailable');
  return {...d,ids,questions};
 }
 function parseChallenge(){
@@ -320,7 +329,7 @@ function parseChallenge(){
 const restored=restoreResult();
 Promise.all([fetch('/quiz/questions.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error();return r.json()}),fetch('/facts-index.json').then(r=>{if(!r.ok)throw Error();return r.json()})]).then(([data,catalog])=>{
  const live=new Map(catalog.facts.map(f=>[String(f.id),f]));
- bank=data.filter(q=>live.has(String(q.post_id))&&q.kind==='mcq'&&Array.isArray(q.answers)&&q.answers.length===4&&Number.isInteger(q.correct)&&q.correct>=0&&q.correct<4).map(q=>({...q,slug:live.get(String(q.post_id)).slug,topics:q.category_override&&q.category_override!=='all'&&Object.hasOwn(topics,q.category_override)?[q.category_override]:live.get(String(q.post_id)).topics}));
+ installBank(data.filter(q=>live.has(String(q.post_id))&&q.kind==='mcq'&&Array.isArray(q.answers)&&q.answers.length===4&&Number.isInteger(q.correct)&&q.correct>=0&&q.correct<4).map(q=>({...q,slug:live.get(String(q.post_id)).slug,topics:q.category_override&&q.category_override!=='all'&&Object.hasOwn(topics,q.category_override)?[q.category_override]:live.get(String(q.post_id)).topics})));
  if(restored)return;
  if(!bank.length){panel.innerHTML='<h2>Questions coming soon</h2><p>Check back when more questions have been reviewed.</p>';return}
  setup(false);parseChallenge();
