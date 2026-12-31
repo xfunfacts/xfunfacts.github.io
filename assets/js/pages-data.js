@@ -322,7 +322,27 @@
     if (imageProbe && !imageProbe.complete && cached?.scope !== scope) imageProbe.removeAttribute('src');
     imageProbe = null;
     id = Number(id);
-    if (!fast || loading || needsGrid(scope)) return fullPreview(await load(), scope, id);
+    if (!fast || loading) return fullPreview(await load(), scope, id);
+    if (needsGrid(scope)) {
+      try {
+        const data = await index('ids');
+        const eligible = scopedFacts(data, scope);
+        const plan = randomPlan(data, scope, id);
+        const more = async (offset, step) => {
+          const rows = eligible.slice(offset, offset + step);
+          try { return await Promise.all(rows.map(row => details(data, row.id))); }
+          catch {
+            const full = await load(), lookup = byId(full);
+            const batch = rows.map(row => lookup.get(row.id));
+            if (batch.some(fact => !fact)) throw new Error('Kids catalog changed');
+            return batch;
+          }
+        };
+        const first = await more(0, 12);
+        const fact = plan && (first.find(row => row.id === plan.fact.id) || await details(data, plan.fact.id));
+        return {data, fact, plan, grid: {first, total: eligible.length, more}};
+      } catch { return fullPreview(await load(), scope, id); }
+    }
     try {
       if (cached && cached.scope === scope && cached.id === id) {
         const result = await cached.promise;

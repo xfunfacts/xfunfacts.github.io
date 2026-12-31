@@ -8,12 +8,24 @@ const ordinary=Object.keys(topics).filter(t=>t!=='all'&&t!==KIDS);
 for(const t of ordinary)topics[KIDS+':'+t]='Kids: '+topics[t];
 const isKidsScope=s=>s===KIDS||ordinary.some(t=>s===KIDS+':'+t);
 function requestedKidsScope(){try{const s=new URL(location.href).searchParams.get('topic');return isKidsScope(s)?s:''}catch{return ''}}
-const entryScope=requestedKidsScope();
+const collectionScopes=new Map();
+const requestedCollection=(()=>{try{const slug=new URL(location.href).searchParams.get('collection');return slug&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)&&slug.length<=100?'collection:'+slug:''}catch{return ''}})();
+const entryScope=requestedCollection||requestedKidsScope();
+const isCollectionScope=s=>collectionScopes.has(s);
+function registerCollections(data){
+ if(data?.version!==1||!data.collections||typeof data.collections!=='object')return;
+ for(const [slug,row] of Object.entries(data.collections)){
+  if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)||slug.length>100||typeof row.title!=='string'||!Array.isArray(row.members)||!Number.isInteger(row.count)||row.count<5)continue;
+  const key='collection:'+slug;
+  collectionScopes.set(key,new Set(row.members.map(String)));topics[key]=row.title;
+ }
+}
 function visibleTopics(){
- return Object.entries(topics).filter(([t])=>entryScope?isKidsScope(t):!t.includes(':'));
+ return Object.entries(topics).filter(([t])=>requestedCollection?t===requestedCollection:entryScope?isKidsScope(t):!t.includes(':'));
 }
 function inScope(q,scope){
  if(scope==='all')return true;
+ if(isCollectionScope(scope))return collectionScopes.get(scope).has(String(q.post_id));
  if(isKidsScope(scope)){
   const actual=q.kidsTopics||q.topics;
   return actual.includes(KIDS)&&(scope===KIDS||actual.includes(scope.split(':')[1]));
@@ -55,7 +67,7 @@ function openScopedFact(event){
  }catch{try{child?.close()}catch{}}
 }
 panel?.addEventListener?.('click',openScopedFact);
-const quizURL=()=>{let u=new URL(location.href);u.search='';u.hash='';if(isKidsScope(game?.scope||currentScope))u.searchParams.set('topic',game?.scope||currentScope);return u};
+const quizURL=()=>{let u=new URL(location.href);u.search='';u.hash='';const scope=game?.scope||currentScope;if(isCollectionScope(scope))u.searchParams.set('collection',scope.slice(11));else if(isKidsScope(scope))u.searchParams.set('topic',scope);return u};
 const scrollToQuiz=el=>{if(el?.scrollIntoView)el.scrollIntoView({block:'start',behavior:'auto'})};
 function scoreStats(){
  const acc=pct(state.correct,state.answered);
@@ -112,6 +124,7 @@ function usedIn(scope){
 function questionScopes(q){
  const scopes=['all',...q.topics.filter(t=>ordinary.includes(t))];
  for(const s of [KIDS,...ordinary.map(t=>KIDS+':'+t)])if(inScope(q,s))scopes.push(s);
+ for(const s of collectionScopes.keys())if(inScope(q,s))scopes.push(s);
  return scopes;
 }
 function markSeen(q){
@@ -161,7 +174,20 @@ function start(scope,n,selected=null){
  renderQuestion();
 }
 function renderQuestion(){
- const q=game.items[game.i],options=shuffle(q.answers.map((a,i)=>({a,i}))),counter='Question '+(game.i+1)+(game.unlimited?' · Unlimited':' of '+game.n);
+ const model=game,position=game.i,row=game.items[position];
+ if(!Array.isArray(row.answers)){
+  panel.innerHTML='<p role="status">Loading question…</p>';
+  hydrateQuestion(row).then(q=>{
+   if(game!==model||game.done||game.i!==position)return;
+   game.items[position]=q;renderQuestion();
+  }).catch(()=>{
+   if(game!==model||game.done||game.i!==position)return;
+   panel.innerHTML='<p role="status">Question could not load.</p>'+btn('Try again','quiz-question-retry',true)+btn('Choose another quiz','quiz-question-back');
+   $('quiz-question-retry').onclick=renderQuestion;$('quiz-question-back').onclick=setup;
+  });
+  return;
+ }
+ const q=row,options=shuffle(q.answers.map((a,i)=>({a,i}))),counter='Question '+(game.i+1)+(game.unlimited?' · Unlimited':' of '+game.n);
  panel.innerHTML='<div class="quiz-bar"><span>'+counter+'</span><span>'+game.score+' pts</span></div>'+(game.unlimited?'<p class="quiz-note quiz-unlimited-state">'+game.results.length+' answered · '+game.streak+' correct in a row</p>':'<progress class="quiz-progress" value="'+game.i+'" max="'+game.n+'"></progress>')+'<h2 id="quiz-question" tabindex="-1">'+esc(q.question)+'</h2><div class="quiz-options">'+options.map((o,j)=>'<button class="quiz-option" data-answer="'+o.i+'"><span class="quiz-letter">'+String.fromCharCode(65+j)+'</span><span>'+esc(o.a)+'</span></button>').join('')+'</div><div id="quiz-feedback" aria-live="polite"></div>'+(game.unlimited?'<div class="quiz-actions quiz-finish-row">'+btn('Finish & View Results','quiz-finish')+'</div>':'');
  $('quiz-question').focus({preventScroll:true});
  scrollToQuiz(panel);
@@ -359,7 +385,7 @@ function decodeChallenge(raw){
    const hex=Array.from(bytes,x=>x.charCodeAt(0).toString(16).padStart(2,'0')).join('');ids=hex.match(/.{24}/g)
  }else throw Error('Invalid version');
  if(!Number.isInteger(d.score)||d.score<0||d.score>ids.length*10||d.score%10!==0||!Object.hasOwn(topics,d.scope))throw Error('Invalid score');
- const questions=ids.map(id=>questionIds.get(id));if(questions.some(q=>!q||!inScope(q,d.scope)||(entryScope&&!isKidsScope(d.scope))))throw Error('Questions unavailable');
+ const questions=ids.map(id=>questionIds.get(id));if(questions.some(q=>!q||!inScope(q,d.scope)||(requestedCollection?d.scope!==requestedCollection:entryScope&&!isKidsScope(d.scope))))throw Error('Questions unavailable');
  return {...d,ids,questions};
 }
 function parseChallenge(){
@@ -369,20 +395,73 @@ function parseChallenge(){
  $('quiz-accept').onclick=()=>start(d.scope,d.ids.length,d.questions);$('quiz-decline').onclick=setup;
  }catch{note.textContent='This challenge is invalid or some questions are no longer available.'}
 }
+// Keep answer content out of the first request; canonical bank is an integrity fallback.
+let quizManifest=null,fullQuestionBank=null;
+const questionParts=new Map();
+const validQuestion=q=>q&&Array.isArray(q.answers)&&q.answers.length===4&&Number.isInteger(q.correct)&&q.correct>=0&&q.correct<4&&typeof q.question==='string'&&typeof q.explanation==='string';
+function fetchBank(){
+ if(!fullQuestionBank)fullQuestionBank=fetch('/quiz/questions.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error();return r.json()}).catch(e=>{fullQuestionBank=null;throw e});
+ return fullQuestionBank;
+}
+async function loadQuizBank(){
+ if(!globalThis.crypto?.subtle)return fetchBank();
+ try{
+  const r=await fetch('/quiz/manifest.json',{cache:'no-cache'});if(!r.ok)throw Error();
+  const m=await r.json();
+  if(m.version!==1||!Array.isArray(m.rows)||!Array.isArray(m.parts)||m.parts.length!==32||!m.parts.every(x=>/^[0-9a-f]{64}$/.test(x)))throw Error();
+  const ids=new Set();
+  const rows=m.rows.map(row=>{
+   if(!Array.isArray(row)||row.length!==3||!/^[0-9a-f]{24}$/.test(row[0])||!Number.isInteger(row[1])||ids.has(row[0]))throw Error();
+   ids.add(row[0]);return {id:row[0],post_id:row[1],category_override:row[2],kind:'mcq',compact:true};
+  });
+  quizManifest=m;return rows;
+ }catch{return fetchBank()}
+}
+async function hydrateQuestion(row){
+ if(!quizManifest)throw Error();
+ try{
+  const bucket=parseInt(row.id.slice(0,2),16)%32,hash=quizManifest.parts[bucket];
+  if(!questionParts.has(bucket)){
+   if(questionParts.size>=8)questionParts.delete(questionParts.keys().next().value);
+   questionParts.set(bucket,fetch('/quiz/parts/'+bucket.toString(16).padStart(2,'0')+'.json?v='+hash,{cache:'force-cache'}).then(async r=>{
+    if(!r.ok)throw Error();const bytes=await r.arrayBuffer();
+    const actual=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
+    if(actual!==hash)throw Error();const rows=JSON.parse(new TextDecoder().decode(bytes));return new Map(rows.map(q=>[q.id,q]));
+   }).catch(e=>{questionParts.delete(bucket);throw e}));
+  }
+  const q=(await questionParts.get(bucket)).get(row.id);
+  if(!validQuestion(q)||String(q.post_id)!==String(row.post_id))throw Error();
+  return {...row,...q};
+ }catch{
+  const q=(await fetchBank()).find(q=>q.id===row.id&&String(q.post_id)===String(row.post_id));
+  if(!validQuestion(q))throw Error();
+  return {...q,...row,answers:q.answers,question:q.question,correct:q.correct,explanation:q.explanation};
+ }
+}
 function loadQuizCatalog(){
  // Older cached shared scripts retain the original full-catalog path.
  const pages=window.FunFactsPages;
  return typeof pages?.quizCatalog==='function'?pages.quizCatalog():fetch('/facts-index.json').then(r=>{if(!r.ok)throw Error();return r.json()});
 }
 const restored=restoreResult();
-Promise.all([fetch('/quiz/questions.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error();return r.json()}),loadQuizCatalog()]).then(([data,catalog])=>{
+let restoredCollection=false;
+Promise.all([loadQuizBank(),loadQuizCatalog(),fetch('/quiz/collection-index.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error();return r.json()}).catch(()=>null)]).then(([data,catalog,collections])=>{
+ registerCollections(collections);
+ if(requestedCollection&&!isCollectionScope(requestedCollection)){
+  panel.innerHTML='<h2>Collection Quiz unavailable</h2><p>This collection does not currently have enough reviewed questions.</p><a href="/collections/">Browse Collections</a>';return;
+ }
  const live=new Map(catalog.facts.map(f=>[String(f.id),f]));
- installBank(data.filter(q=>live.has(String(q.post_id))&&q.kind==='mcq'&&Array.isArray(q.answers)&&q.answers.length===4&&Number.isInteger(q.correct)&&q.correct>=0&&q.correct<4).map(q=>({...q,slug:live.get(String(q.post_id)).slug,kidsTopics:live.get(String(q.post_id)).topics,topics:q.category_override&&q.category_override!=='all'&&Object.hasOwn(topics,q.category_override)?[q.category_override]:live.get(String(q.post_id)).topics})));
- if(restored)return;
- if(entryScope){
+ installBank(data.filter(q=>live.has(String(q.post_id))&&q.kind==='mcq'&&(q.compact||validQuestion(q))).map(q=>({...q,slug:live.get(String(q.post_id)).slug,kidsTopics:live.get(String(q.post_id)).topics,topics:q.category_override&&q.category_override!=='all'&&Object.hasOwn(topics,q.category_override)?[q.category_override]:live.get(String(q.post_id)).topics})));
+ if(requestedCollection){
+  const h=document.querySelector('.quiz-intro h1');if(h)h.textContent=topics[requestedCollection]+' Quiz';
+  if(pool(requestedCollection).length<5){panel.innerHTML='<h2>Collection Quiz unavailable</h2><a href="/collections/">Browse Collections</a>';return}
+  restoredCollection=restoreResult();
+ }
+ if(restored||restoredCollection)return;
+ if(entryScope&&!requestedCollection){
   const h=document.querySelector('.quiz-intro h1');if(h)h.textContent='Fun Facts Quiz for Kids';
  }
  if(!bank.length){panel.innerHTML='<h2>Questions coming soon</h2><p>Check back when more questions have been reviewed.</p>';return}
  setup(false);parseChallenge();
-}).catch(()=>{if(restored){note.textContent='You can still share your results. New quizzes require a connection.';return}panel.innerHTML='<h2>Quiz could not load</h2><p><button type="button" id="quiz-retry" class="ff-btn ff-btn--primary">Try again</button></p>';$('quiz-retry').onclick=()=>location.reload()});
+}).catch(()=>{if(restored||restoredCollection){note.textContent='You can still share your results. New quizzes require a connection.';return}panel.innerHTML='<h2>Quiz could not load</h2><p><button type="button" id="quiz-retry" class="ff-btn ff-btn--primary">Try again</button></p>';$('quiz-retry').onclick=()=>location.reload()});
 })();

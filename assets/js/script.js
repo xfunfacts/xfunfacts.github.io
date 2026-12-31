@@ -382,16 +382,17 @@ $(function () {
     ? document.querySelector('section[aria-labelledby="ff-grid-title"]') : null;
   var originalKidsList;
 
-  function filterKidsList(data, selection) {
+  function filterKidsList(data, selection, prepared) {
     if (!kidsList) return;
     if (!originalKidsList) originalKidsList = kidsList;
     var replacement = originalKidsList;
     if (selection.includes(':')) {
       replacement = originalKidsList.cloneNode(true);
       var topic = selection.split(':')[1];
-      var facts = pages.scopedFacts(data, selection);
+      var facts = prepared ? null : pages.scopedFacts(data, selection);
+      var total = prepared ? prepared.total : facts.length;
       replacement.querySelector('#ff-grid-title').textContent = data.topics[topic] + ' facts for kids';
-      replacement.querySelector('.ff-section__meta').textContent = facts.length + (facts.length === 1 ? ' fact' : ' facts');
+      replacement.querySelector('.ff-section__meta').textContent = total + (total === 1 ? ' fact' : ' facts');
       var grid = replacement.querySelector('.ff-grid');
       grid.replaceChildren();
       var pager = replacement.querySelector('.ff-pager');
@@ -401,12 +402,11 @@ $(function () {
       more.type = 'button';
       more.className = 'ff-btn ff-btn--tint';
       var shown = 0, step = 12, meta = replacement.querySelector('.ff-section__meta');
-      function appendKids() {
-        var batch = facts.slice(shown, shown + step);
+      function appendKids(batch) {
         grid.append(...batch.map(function (fact) { return pages.card(data, fact); }));
         shown += batch.length;
-        meta.textContent = shown.toLocaleString('en-US') + ' of ' + facts.length.toLocaleString('en-US') + ' facts';
-        more.hidden = shown >= facts.length;
+        meta.textContent = shown.toLocaleString('en-US') + ' of ' + total.toLocaleString('en-US') + ' facts';
+        more.hidden = shown >= total;
         if (more.hidden && document.activeElement === more) {
           var last = grid.lastElementChild?.querySelector('a[href]');
           if (last) last.focus();
@@ -415,9 +415,17 @@ $(function () {
       }
       more.textContent = 'Load more';
       more.setAttribute('aria-label', 'Load more kids facts');
-      more.addEventListener('click', appendKids);
+      more.addEventListener('click', async function () {
+        if (more.disabled) return;
+        more.disabled = true;
+        try {
+          var batch = prepared ? await prepared.more(shown, step) : facts.slice(shown, shown + step);
+          if (kidsList === replacement) appendKids(batch);
+        } catch { if (kidsList === replacement) showToast('Could not load more facts. Please try again.'); }
+        finally { more.disabled = false; }
+      });
       replacement.appendChild(more);
-      appendKids();
+      appendKids(prepared ? prepared.first : facts.slice(0, step));
     }
     kidsList.replaceWith(replacement);
     kidsList = replacement;
@@ -453,7 +461,7 @@ $(function () {
         if (selectedChip) selectedChip.removeAttribute('aria-current');
         chip.setAttribute('aria-current', 'true');
         selectedChip = chip;
-        filterKidsList(data, selection);
+        filterKidsList(data, selection, result.grid);
       }
       if (chip && updateUrl) {
         var url = new URL(window.location.href);
