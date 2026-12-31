@@ -648,6 +648,8 @@ html[data-ff-theme=dark] { --ff-border:#64748b; }
   border-radius: var(--r-lg);
   background-color: var(--cat-bg);
   background-image: linear-gradient(120deg, var(--cat-bg) 50%, color-mix(in srgb, var(--cat-bg) 80%, var(--cat-fg)) 100%);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
   box-shadow: var(--sh-md);
 }
 #content .ff-banner::before {
