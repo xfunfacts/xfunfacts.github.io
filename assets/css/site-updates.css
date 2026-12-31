@@ -612,3 +612,104 @@ html[data-ff-theme=dark] { --ff-border:#64748b; }
   #content .ff-collection-card { padding: 11px; }
   #content .ff-collection-actions .ff-btn { min-height: 44px; }
 }
+
+
+/* B28 UI polish: preserve header wordmark width and balance Daily entry spacing. */
+.ff-header .ff-logo__word {
+  display: inline-block;
+  transform: scaleY(1.9);
+  transform-origin: center;
+  line-height: 1;
+}
+#content [data-b28-daily-entry] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 !important;
+  padding-block: clamp(24px, 4vw, 40px);
+}
+#content [data-b28-daily-entry] .ff-btn {
+  min-height: 44px;
+  white-space: normal;
+  text-align: center;
+}
+#content .ff-quiz > [data-b28-daily-entry] {
+  padding-block: 18px 32px;
+}
+#content .ff-quiz > .quiz-intro:has(+ [data-b28-daily-entry]) { margin-bottom: 12px; }
+
+/* Topic and Kids introduction panels: category palette, patterned accent,
+   unified icon tile, readable content and a compact fact counter. */
+#content .ff-banner {
+  isolation: isolate;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 20px 26px;
+  padding: clamp(24px, 3.5vw, 39px);
+  border-radius: var(--r-lg);
+  background-color: var(--cat-bg);
+  background-image: linear-gradient(120deg, var(--cat-bg) 50%, color-mix(in srgb, var(--cat-bg) 80%, var(--cat-fg)) 100%);
+  box-shadow: var(--sh-md);
+}
+#content .ff-banner::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 65%;
+  background-image: var(--cat-pat);
+  background-size: var(--cat-ps);
+  opacity: .48;
+  mask-image: linear-gradient(90deg, transparent, #000 75%);
+  pointer-events: none;
+}
+#content .ff-banner .ff-rainbow { height: 7px; border: 0; }
+#content .ff-banner__icon {
+  width: clamp(64px, 8vw, 88px);
+  height: clamp(64px, 8vw, 88px);
+  border-radius: 22px;
+  font-size: clamp(34px, 4vw, 47px);
+  transform: rotate(-4deg);
+  box-shadow: var(--sh-sm);
+}
+#content .ff-banner__text { gap: 9px; }
+#content .ff-banner__kicker { letter-spacing: .07em; font-weight: 750; }
+#content .ff-banner__title {
+  font-size: clamp(29px, 3.6vw, 46px);
+  line-height: 1.1;
+  text-wrap: balance;
+}
+#content .ff-banner__lead {
+  max-width: 65ch;
+  line-height: 1.55;
+  font-weight: 500;
+}
+#content .ff-banner__count {
+  align-self: center;
+  white-space: nowrap;
+  padding: 10px 15px;
+  border-radius: var(--r-md);
+  box-shadow: var(--sh-sm);
+}
+#content img.ff-collection-cover { display: none !important; }
+@media (max-width: 759.98px) {
+  #content .ff-banner {
+    grid-template-columns: 56px minmax(0, 1fr);
+    gap: 7px 14px;
+    padding: 21px 17px 19px;
+  }
+  #content .ff-banner::before { inset-inline-start: 58%; opacity: .32; }
+  #content .ff-banner__icon {
+    grid-row: 1 / 3;
+    width: 54px; height: 54px;
+    font-size: 31px; border-radius: 15px;
+  }
+  #content .ff-banner__title { font-size: clamp(24px, 6.4vw, 33px); text-wrap: wrap; }
+  #content .ff-banner__lead { margin-top: 6px; font-size: 15px; line-height: 1.55; }
+  #content .ff-banner__count {
+    grid-row: 4;
+    padding: 7px 12px;
+    margin-top: 6px;
+    box-shadow: none;
+  }
+  #content [data-b28-daily-entry] { padding-block: 26px; }
+  #content .ff-quiz > [data-b28-daily-entry] { padding-block: 19px 28px; }
+}

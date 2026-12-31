@@ -1,3 +1,31 @@
 .daily-wrap{max-width:760px;margin:0 auto;padding:1rem 0 2rem}.daily-wrap #daily-panel{overflow-wrap:anywhere;min-height:220px}.daily-actions{display:flex;flex-wrap:wrap;gap:.65rem;margin:1rem 0}.daily-actions .ff-btn{white-space:normal}.daily-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:.65rem;margin:1rem 0}.daily-stat{border:1px solid var(--quiz-line,currentColor);border-radius:14px;padding:.8rem;display:grid;text-align:center;gap:.25rem}.daily-stat strong{font-size:1.35rem}.daily-stat span,.daily-note{font-size:.95rem}.daily-badges{display:flex;gap:.4rem;flex-wrap:wrap}.daily-badges span{border:1px solid var(--quiz-line,currentColor);border-radius:99px;padding:.4rem .7rem;font-size:.85rem}.daily-badges .earned{background:#ffd23f;color:#14193a;border-color:#b18b17;font-weight:700}.daily-wrap progress{width:100%;height:12px;accent-color:#225ae0}.daily-question{font-size:1.3rem;margin:.8rem 0}.daily-choices{display:grid;gap:.6rem}.daily-choices button{text-align:left;justify-content:flex-start;white-space:normal;padding:.9rem 1rem;min-height:48px;overflow-wrap:anywhere}.daily-choices button:disabled{opacity:1}.daily-choices button.daily-correct{background:#dcfce7;color:#14532d;border:2px solid #15803d}.daily-choices button.daily-wrong{background:#fee2e2;color:#7f1d1d;border:2px solid #b91c1c}.daily-feedback,.daily-review{margin:1rem 0;padding:1rem;border:1px solid var(--quiz-line,currentColor);border-radius:12px}.daily-review article{padding:.8rem 0;border-bottom:1px solid var(--quiz-line,currentColor)}.daily-review article:last-child{border:0}.daily-review a{margin-right:1rem}.daily-review textarea{display:block;width:100%;min-height:6rem;background:transparent;color:inherit;border:1px solid currentColor;border-radius:8px;margin:.5rem 0;padding:.5rem}.daily-result{text-align:center;padding:1rem}.daily-result strong{font-size:3rem;line-height:1.1}.daily-history{padding:0;list-style:none}.daily-history li{display:flex;justify-content:space-between;gap:.7rem;padding:.7rem 0;border-bottom:1px solid var(--quiz-line,currentColor);flex-wrap:wrap}.daily-history li span{font-size:.9rem}.daily-wrap :focus-visible{outline:3px solid #225ae0;outline-offset:3px}@media(max-width:480px){.daily-actions .ff-btn{flex:1 1 auto}.daily-wrap .quiz-panel{padding:1rem}.daily-question{font-size:1.15rem}.daily-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 .daily-wrap #daily-panel{scroll-margin-top:105px;scroll-margin-bottom:100px}.daily-actions button{scroll-margin-block:110px}
+
+
+/* The Daily result uses the regular Quiz components, with its own history. */
+.daily-wrap { padding: clamp(20px, 4vw, 36px) 18px 42px; }
+.daily-wrap #daily-panel { overflow-wrap: normal; }
+.daily-result-card { padding: clamp(14px, 3vw, 22px); }
+.daily-result-card .quiz-score-row { margin-top: 15px; }
+.daily-result-card .daily-score-line { margin: 8px 0 0; font-size: 14px; color: var(--ff-text-2); font-weight: 700; }
+.daily-round-stats { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; margin-top: 16px; }
+.daily-round-stats .quiz-stat strong { overflow-wrap: normal; }
+.daily-save-note { margin: 13px 0 0 !important; font-size: 13px; color: var(--ff-muted); }
+.daily-result-actions { margin-top: 19px; gap: 12px; }
+.daily-extra { scroll-margin-top: 100px; }
+.daily-extra:not(:empty) { margin-top: 24px; padding-top: 22px; border-top: 1px solid var(--quiz-line); }
+.daily-progress-heading { margin: 26px 0 12px !important; border-top: 1px solid var(--quiz-line); padding-top: 20px; }
+.daily-progress-heading + .daily-stats { margin-top: 0; }
+.daily-friend { background: var(--ff-yellow-soft); border: 1px solid var(--quiz-line); border-radius: 11px; padding: 14px; margin: 16px 0; }
+.daily-friend p { margin: 5px 0 0; }
+.daily-review article h3 { margin-bottom: 8px; }
+.daily-review article p { margin-bottom: 8px; }
+.daily-review article + article { margin-top: 4px; }
+@media (max-width: 600px) {
+  .daily-wrap { padding: 22px 14px 34px; }
+  .daily-round-stats { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; }
+  .daily-round-stats .quiz-stat { padding: 11px 8px; }
+  .daily-result-actions { gap: 10px; }
+  .daily-extra:not(:empty) { padding-top: 16px; margin-top: 19px; }
+}
