@@ -626,17 +626,45 @@ html[data-ff-theme=dark] { --ff-border:#64748b; }
   align-items: center;
   justify-content: center;
   margin: 0 !important;
-  padding-block: clamp(24px, 4vw, 40px);
+  padding-block: 28px;
 }
 #content [data-b28-daily-entry] .ff-btn {
   min-height: 44px;
   white-space: normal;
   text-align: center;
 }
-#content .ff-quiz > [data-b28-daily-entry] {
-  padding-block: 18px 32px;
+/* Measure from the visible chips and the protruding Fact of the Day sticker,
+   rather than from the padded section boxes. */
+#content .ff-hero:has(+ [data-b28-daily-entry]) { padding-bottom: 0; }
+#content .ff-hero + [data-b28-daily-entry] { padding-block: 24px 62px; }
+/* The hub already ends with 24px margin and the chips start with 4px padding. */
+#content .ff-kids-hub + [data-b28-daily-entry] { padding-block: 20px 40px; }
+#content .ff-quiz > [data-b28-daily-entry] { padding-block: 18px 34px; }
+#content .ff-quiz > .quiz-intro:has(+ [data-b28-daily-entry]) { margin-bottom: 16px; }
+#content .quiz-daily-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 19px 22px;
+  background: var(--ff-yellow-soft);
+  color: var(--ff-ink);
+  border: var(--border);
+  border-radius: var(--r-lg);
+  box-shadow: var(--sh-sm);
 }
-#content .ff-quiz > .quiz-intro:has(+ [data-b28-daily-entry]) { margin-bottom: 12px; }
+#content .quiz-daily-card__label { display: flex; align-items: center; gap: 13px; min-width: 0; }
+#content .quiz-daily-card__icon {
+  display: grid; place-items: center; flex: none;
+  width: 46px; height: 46px; border: var(--border);
+  border-radius: 13px; background: var(--ff-yellow);
+  color: #14193a; font-size: 25px;
+}
+#content .quiz-daily-card__label strong { display: block; font-size: 1.1rem; line-height: 1.35; }
+#content .quiz-daily-card__label p { margin: 4px 0 0; font-size: 13px; color: var(--ff-text-2); }
+#content .quiz-daily-card > a { flex: none; box-shadow: var(--sh-sm); }
+#content .ff-collections [data-collection-quiz]:not([style]) ~ .ff-collection-range { margin-block-start: 20px; }
 
 /* Topic and Kids introduction panels: category palette, patterned accent,
    unified icon tile, readable content and a compact fact counter. */
@@ -712,6 +740,11 @@ html[data-ff-theme=dark] { --ff-border:#64748b; }
     margin-top: 6px;
     box-shadow: none;
   }
-  #content [data-b28-daily-entry] { padding-block: 26px; }
-  #content .ff-quiz > [data-b28-daily-entry] { padding-block: 19px 28px; }
+  #content .ff-hero + [data-b28-daily-entry] { padding-block: 24px 55px; }
+  #content .ff-kids-hub + [data-b28-daily-entry] { padding-block: 6px 26px; }
+  #content .ff-quiz > [data-b28-daily-entry] { padding-block: 18px 30px; }
+  #content .quiz-daily-card { flex-direction: column; align-items: stretch; gap: 13px; padding: 16px; }
+  #content .quiz-daily-card > a { width: 100%; }
+  #content .quiz-daily-card__icon { width: 42px; height: 42px; font-size: 23px; }
+  #content .ff-collections [data-collection-quiz]:not([style]) ~ .ff-collection-range { margin-block-start: 18px; }
 }
