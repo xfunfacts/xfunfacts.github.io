@@ -1,0 +1,19 @@
+name: B31 header regression acceptance
+on:
+  push:
+    branches: [codex/b31-header-menu-fix]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install selenium
+      - run: python .b31-header-test.py

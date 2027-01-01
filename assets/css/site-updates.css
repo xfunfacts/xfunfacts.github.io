@@ -910,7 +910,19 @@ html[data-ff-theme=dark] { --ff-border:#64748b; }
 .ff-learning-mini__summary{grid-column:1;margin:0;color:var(--ff-text-2);font-size:14px}
 .ff-learning-mini progress{grid-column:1}
 .ff-learning-mini .ff-btn{grid-column:2;grid-row:1/4;justify-self:end}
-@media(min-width:760px) and (max-width:1820px){.ff-header .ff-nav{display:none!important}.ff-header .ff-icon-btn--menu{display:grid!important}.ff-menu:not([hidden]){display:block!important}}
+@media(min-width:760px) and (max-width:1023.98px){.ff-header .ff-nav{display:none!important}.ff-header .ff-icon-btn--menu{display:grid!important}.ff-header .ff-header__actions{display:flex}.ff-menu:not([hidden]){display:block!important}}
 @media(max-width:540px){.ff-learning-progress{padding-block:20px 32px}.ff-learning-section,.ff-learning-mini{margin-block:16px;border-radius:14px}.ff-learning-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ff-learning-stat{padding:11px}.ff-learning-mini{grid-template-columns:minmax(0,1fr)}.ff-learning-mini .ff-btn{grid-column:1;grid-row:auto;justify-self:stretch}.ff-learning-actions .ff-btn{width:100%}}
 
-@media(min-width:1821px){.ff-header .ff-nav{gap:2px;min-width:0}.ff-header .ff-nav__link{font-size:14px;padding-inline:7px;white-space:nowrap}}
+/* B31.1: retain the main menu on desktop; only mobile/tablet use hamburger. */
+@media(min-width:1024px){
+  .ff-header .ff-header__bar{max-width:1800px;gap:8px 14px;padding-inline:clamp(14px,2vw,36px)}
+  .ff-header .ff-nav{display:flex!important;flex:1 1 auto;min-width:0;flex-wrap:wrap;justify-content:center;align-items:center;gap:3px 4px}
+  .ff-header .ff-nav__link{font-size:14px;padding:7px 8px;white-space:nowrap}
+  .ff-header .ff-search{flex:0 1 230px;min-width:140px;margin-left:0}
+  .ff-header .ff-header__actions,.ff-header .ff-icon-btn--menu,.ff-header #ffMenu{display:none!important}
+}
+@media(min-width:1024px) and (max-width:1279px){
+  .ff-header .ff-header__bar{gap:8px 10px}
+  .ff-header .ff-nav__link{font-size:13px;padding:6px 6px}
+  .ff-header .ff-search{flex-basis:175px;min-width:132px;padding-inline:10px}
+}
