@@ -589,6 +589,10 @@
         if(phrase && title===phrase) score+=85;
         else if(phrase && title.startsWith(phrase+' ')) score+=45;
         else if(phrase && (' '+title+' ').includes(' '+phrase+' ')) score+=28;
+        else if(terms.length===1) {
+          const first=singular(item.title[0]||'');
+          if ((alternatives.get(terms[0])||[]).includes(first)) score+=35;
+        }
         hits.push({row:item.row,score});
       }
       hits.sort((a,b)=>b.score-a.score || a.row.title.localeCompare(b.row.title) || a.row.slug.localeCompare(b.row.slug));

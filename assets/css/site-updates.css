@@ -722,6 +722,7 @@ html[data-ff-theme=dark] { --ff-border:#64748b; }
 #content img.ff-collection-cover { display: none !important; }
 
 /* B29: scoped Search layout; no CSS cost or layout changes on other pages. */
+#content .ff-container:has(> .ff-search-panel) { padding-top: 22px; }
 #content .ff-search-panel {
   margin: 22px 0 27px; padding: 22px;
   border: 1px solid var(--ff-ink); border-radius: 18px;
@@ -752,11 +753,11 @@ html[data-ff-theme=dark] { --ff-border:#64748b; }
 #content .ff-search-more { display: block; margin: 26px auto 36px; }
 #content .ff-search-more[hidden] { display: none; }
 #content .ff-search-card__type {
-  display: block; margin: 9px 12px 0; font-size: 12px; letter-spacing: .025em; font-weight: 800;
+  display: block; margin: 9px 0 0; font-size: 12px; letter-spacing: .025em; font-weight: 800;
   color: inherit;
 }
 #content .ff-search-card__summary {
-  margin: 4px 12px 12px; font-size: 14px; line-height: 1.5; color: inherit;
+  margin: 4px 0 12px; font-size: 14px; line-height: 1.5; color: inherit;
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
 }
 #content .ff-search-card--collection .ff-search-card__type { color: #8a5900; }
@@ -766,6 +767,7 @@ html[data-ff-theme=dark] { --ff-border:#64748b; }
   #content .ff-search-panel__filters { grid-template-columns: repeat(3,minmax(0,1fr)); }
 }
 @media(max-width:560px) {
+  #content .ff-container:has(> .ff-search-panel) { padding-top: 16px; }
   #content .ff-search-panel { padding: 14px; margin: 16px 0 21px; border-radius: 14px; }
   #content .ff-search-panel__filters { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
   #content .ff-search-panel__query { gap: 7px; }
