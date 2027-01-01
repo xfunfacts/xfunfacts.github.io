@@ -13,7 +13,7 @@ a.recordFact(8);a.recordFact(8);assert.equal(Object.keys(s().reads).length,2);a.
 put('xff.quiz.v1',{games:3,answered:15,correct:12,total:120,best:{all:50},records:[{at:now,score:40}]});a.activity();assert.equal(s().quiz.games,3);assert.equal(s().quiz.correct,12);assert.equal(s().quiz.best,50);
 const backup=a.exportData();assert.throws(()=>a.importData({...backup,progress:{...backup.progress,reads:{bad:now}}}));assert.equal(Object.keys(s().reads).length,3);
 a.reset();assert.equal(Object.keys(s().reads).length,0);assert.equal(s().quiz.games,0);assert.equal(Object.keys(s().daily).length,0);assert.equal(JSON.parse(store.getItem('xff.quiz.v1')).games,3);assert.equal(a.savedIds().length,2);
-now+=1000;a.recordFact(12);assert.equal(Object.keys(s().reads).length,1);put('ff_saved',[12]);a.importData(backup);assert.equal(Object.keys(s().reads).length,3);assert.equal(a.savedIds().length,3);
+now+=10;a.recordFact(12);assert.equal(Object.keys(s().reads).length,1);put('ff_saved',[12]);a.importData(backup);assert.equal(Object.keys(s().reads).length,3);assert.equal(a.savedIds().length,3);
 put('xff.quiz.v1',{games:4,answered:20,correct:16,total:160,best:{all:50},records:[{at:now+1,score:40}]});now+=2;a.activity();assert.equal(s().quiz.games,4);assert.equal(s().quiz.correct,16);
 assert.equal(a.measure([8,9,100],s().reads).read,2);
 console.log('B31 core migration, ID dedup, streak, quiz delta, daily, validated backup and safe reset PASS');
