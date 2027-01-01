@@ -30,6 +30,9 @@ def textbtn(text):
     return wait.until(EC.element_to_be_clickable((By.XPATH,'//button[normalize-space(.)='+json.dumps(text)+']')))
 def state():
     return driver.execute_script("return JSON.parse(localStorage.getItem('xff.learning.v1')||'{}')")
+def viewport(width):
+    driver.set_window_size(width,900)
+    driver.execute_cdp_cmd('Emulation.setDeviceMetricsOverride',{'width':width,'height':900,'deviceScaleFactor':1,'mobile':False})
 def overflow(route,width):
     return driver.execute_script('return [document.documentElement.scrollWidth,innerWidth]')
 try:
@@ -52,21 +55,21 @@ try:
     assert driver.find_element(By.CSS_SELECTOR,'meta[name=robots]').get_attribute('content')=='noindex,follow'
     assert driver.execute_script("return !!document.querySelector('nav.ff-nav a[href=\"/my-progress/\"]')")
     for width in [320,360,390,768,1366,1600,1920]:
-        driver.set_window_size(width,900)
+        viewport(width)
         for theme in ['light','dark']:
             driver.execute_script("document.documentElement.setAttribute('data-ff-theme',arguments[0])",theme)
             time.sleep(.1)
-            sw,vw=overflow('progress',width);assert sw<=vw+2,(width,theme,sw,vw)
+            sw,vw=overflow('progress',width);assert vw==width and sw<=vw+2,(width,theme,sw,vw)
     print('Dashboard viewport matrix PASS',flush=True)
     for route,selector in [('/', '[data-ff-learning-mini=home]'),('/animals/','[data-ff-learning-mini=topic]'),('/fun-facts-for-kids/','[data-ff-learning-mini=topic]'),('/collections/'+c[0]+'/','[data-ff-learning-mini=collection]')]:
         for width in [390,1366]:
-            driver.set_window_size(width,900);go(route)
+            viewport(width);go(route)
             n=shown(selector)
             driver.execute_script("arguments[0].scrollIntoView({block:'center'})",n)
             wait.until(lambda _: 'facts explored' in n.text)
             sw,vw=overflow(route,width);assert sw<=vw+2,(route,width,sw,vw)
     print('Home, topic, Kids, collection progress PASS',flush=True)
-    driver.set_window_size(1366,900);go('/quiz/?topic=animals')
+    viewport(1366);go('/quiz/?topic=animals')
     wait.until(lambda _:driver.find_element(By.ID,'quiz-topic').get_attribute('value')=='animals')
     Select(driver.find_element(By.ID,'quiz-count')).select_by_value('5')
     click('#quiz-start')

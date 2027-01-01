@@ -910,5 +910,7 @@ html[data-ff-theme=dark] { --ff-border:#64748b; }
 .ff-learning-mini__summary{grid-column:1;margin:0;color:var(--ff-text-2);font-size:14px}
 .ff-learning-mini progress{grid-column:1}
 .ff-learning-mini .ff-btn{grid-column:2;grid-row:1/4;justify-self:end}
-@media(min-width:760px) and (max-width:1580px){.ff-header .ff-nav{display:none!important}.ff-header .ff-icon-btn--menu{display:grid!important}.ff-menu:not([hidden]){display:block!important}}
+@media(min-width:760px) and (max-width:1820px){.ff-header .ff-nav{display:none!important}.ff-header .ff-icon-btn--menu{display:grid!important}.ff-menu:not([hidden]){display:block!important}}
 @media(max-width:540px){.ff-learning-progress{padding-block:20px 32px}.ff-learning-section,.ff-learning-mini{margin-block:16px;border-radius:14px}.ff-learning-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ff-learning-stat{padding:11px}.ff-learning-mini{grid-template-columns:minmax(0,1fr)}.ff-learning-mini .ff-btn{grid-column:1;grid-row:auto;justify-self:stretch}.ff-learning-actions .ff-btn{width:100%}}
+
+@media(min-width:1821px){.ff-header .ff-nav{gap:2px;min-width:0}.ff-header .ff-nav__link{font-size:14px;padding-inline:7px;white-space:nowrap}}
