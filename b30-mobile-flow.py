@@ -26,6 +26,8 @@ try:
     for width in (320,390):
         d.execute_cdp_cmd("Emulation.setDeviceMetricsOverride",{"width":width,"height":844,"deviceScaleFactor":1,"mobile":False})
         d.get(origin+"/quiz/")
+        d.execute_script("localStorage.clear();sessionStorage.clear()")
+        d.refresh()
         click(get("#quiz-start"))
         for i in range(5):
             click(get(".quiz-option"))
