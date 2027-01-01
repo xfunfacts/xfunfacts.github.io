@@ -1,0 +1,49 @@
+name: B31 live production smoke
+on:
+  push:
+    branches: [codex/b31-live-smoke]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: |
+          python - <<'PY'
+          import json,time,hashlib
+          from pathlib import Path
+          from urllib.request import urlopen,Request
+          origin='https://xfunfacts.github.io/'
+          paths=['my-progress/index.html','assets/js/learning-progress.js','assets/js/script.js','assets/js/pages-data.js','assets/css/site-updates.css','assets/fast/progress.json','xfunfacts-release.json']
+          for attempt in range(8):
+              try:
+                  live={}
+                  for path in paths:
+                      url=origin+('my-progress/' if path=='my-progress/index.html' else path)
+                      with urlopen(Request(url+'?b31_verify=719b9761',headers={'Cache-Control':'no-cache','User-Agent':'xFunFacts B31 acceptance'}),timeout=10) as res:
+                          assert res.status==200,(path,res.status)
+                          raw=res.read()
+                      expected=Path(path).read_bytes()
+                      assert hashlib.sha256(raw).digest()==hashlib.sha256(expected).digest(),path
+                      live[path]=raw
+                      print('200, exact deployed bytes:',path,len(raw),flush=True)
+                  page=live['my-progress/index.html'].decode()
+                  assert 'noindex,follow' in page and 'ff-learning-dashboard' in page
+                  index=json.loads(live['assets/fast/progress.json'])
+                  marker=json.loads(live['xfunfacts-release.json'])
+                  assert marker['catalog_sha256']==index['catalog']
+                  assert marker['article_count']==3083 and len(index['collections'])==89
+                  break
+              except Exception as e:
+                  print('Waiting for delivery:',repr(e),flush=True)
+                  if attempt==7:raise
+                  time.sleep(5)
+          with urlopen(Request('https://easygoing-spontaneity-production-af734048.up.railway.app/',headers={'User-Agent':'xFunFacts B31 acceptance'}),timeout=20) as res:
+              assert res.status==200
+              print('Railway HTTP 200:',res.geturl())
+          print('B31 production smoke PASS')
+          PY
