@@ -23,7 +23,8 @@
         if (!data.topics || !Array.isArray(data.facts)) throw new Error('Invalid fact index');
         return {
           topics: data.topics,
-          facts: data.facts.filter(fact => slugPattern.test(fact.slug))
+          facts: data.facts.filter(fact => slugPattern.test(fact.slug)),
+          ...(Array.isArray(data.collections) ? {collections: data.collections} : {})
         };
       }).catch(error => {
         loading = null;
@@ -75,6 +76,14 @@
               if (typeof title !== 'string') throw new Error('Missing title');
               return {id, slug, title};
             }
+            if (name === 'smart-search') {
+              const [, , , summary, alt, mask] = row;
+              if (typeof title !== 'string' || typeof summary !== 'string' || typeof alt !== 'string'
+                  || !Number.isInteger(mask) || mask < 1 || mask >= 2 ** names.length) {
+                throw new Error('Invalid descriptive search row');
+              }
+              return {id, slug, title, summary, alt, topics: names.filter((_, i) => mask & (1 << i))};
+            }
             const mask = row[name === 'ids' ? 1 : 2];
             if (!Number.isInteger(mask) || mask < 1 || mask >= 2 ** names.length) {
               throw new Error('Invalid topic mask');
@@ -82,6 +91,19 @@
             return {id, slug: name === 'next' ? slug : undefined,
               topics: names.filter((_, i) => mask & (1 << i))};
           });
+          if (name === 'smart-search') {
+            if (!Array.isArray(item.collections)) throw new Error('Invalid collection search index');
+            item.collections = item.collections.map(row => {
+              const [slug, title, description, introduction, mask, coverId, count] = row;
+              if (!slugPattern.test(slug) || [title, description, introduction].some(x => typeof x !== 'string')
+                  || !Number.isInteger(mask) || mask < 0 || mask >= 2 ** names.length
+                  || !Number.isSafeInteger(coverId) || coverId <= 0 || !Number.isInteger(count) || count <= 0) {
+                throw new Error('Invalid collection search row');
+              }
+              return {slug, title, summary: description, alt: introduction, coverId, count,
+                topics: names.filter((_, i) => mask & (1 << i)), kind: 'collection'};
+            });
+          }
           delete item.rows;
           return item;
         }));
@@ -466,6 +488,170 @@
     return ranks.flat();
   }
 
+  // B29: descriptive search is independent of the small header title index
+  // and of Random/Saved/Quiz. Prepare a normalized index once per data object.
+  const smartPrepared = new WeakMap();
+  const stopWords = new Set(['a','an','the','of','to','in','on','is','are','was','were','and','for','about','with','do','does','what','why','how','can','fun','facts','xfunfacts']);
+  const wordsOf = text => (normalize(String(text || '')).match(/[\p{L}\p{N}]+/gu) || []);
+  function singular(word) {
+    if (word.length > 4 && /ies$/.test(word)) return word.slice(0,-3)+'y';
+    if (word.length > 4 && /(?:ches|shes|xes|sses|zzes)$/.test(word)) return word.slice(0,-2);
+    if (word.length > 3 && /s$/.test(word) && !/(?:ss|us|is)$/.test(word)) return word.slice(0,-1);
+    return word;
+  }
+  const synonyms = new Map();
+  for (const group of [
+    ['elephant','elefant'], ['octopus','octopi'], ['dinosaur','dino'], ['astronaut','cosmonaut'],
+    ['earth','globe'], ['moon','lunar'], ['sun','solar'], ['ocean','sea'], ['volcano','volcanic'],
+    ['earthquake','seismic'], ['aluminium','aluminum'], ['colour','color'], ['behaviour','behavior'],
+    ['centre','center'], ['metre','meter'], ['kilometre','kilometer'], ['airplane','aeroplane'],
+    ['butterfly','butterflies'], ['mouse','mice'], ['tooth','teeth'], ['foot','feet'],
+    ['child','children','kids'], ['usa','america','american'], ['uk','britain','british'],
+    ['t rex','tyrannosaurus'], ['hippo','hippopotamus'], ['rhino','rhinoceros'],
+    ['croc','crocodile'], ['dolphin','dolphins'], ['jellyfish','jellyfishes'],
+    ['car','automobile'], ['ancient','antiquity'], ['dinosaur','dinosaurs']
+  ]) {
+    const terms = [...new Set(group.filter(w=>!w.includes(' ')).map(singular))];
+    for (const term of terms) synonyms.set(term, [...new Set([...(synonyms.get(term)||[]),...terms])]);
+  }
+  const KIDS = 'fun-facts-for-kids';
+  function smartRows(data) {
+    if (smartPrepared.has(data)) return smartPrepared.get(data);
+    const identities = byId(data);
+    const collectionRows = (data.collections || []).flatMap(row => {
+      if (row.kind === 'collection') return [row];
+      if (row.status && row.status !== 'published') return [];
+      const members = (row.members || []).map(id=>identities.get(id)).filter(Boolean);
+      if (!members.length || !slugPattern.test(row.slug)) return [];
+      const topics = (row.categories || []).filter(t=>t !== KIDS);
+      if (members.every(f=>f.topics.includes(KIDS))) topics.push(KIDS);
+      return [{kind:'collection', slug:row.slug, title:String(row.title).replace(/^\d+(?=\s)/,members.length),
+        summary:row.description, alt:row.introduction, topics, count:members.length,
+        coverId:members.some(f=>f.id===row.cover_id) ? row.cover_id : members[0].id}];
+    });
+    const make = row => {
+      const title = wordsOf(row.title).filter(w=>w!=='xfunfacts');
+      const titleSet = new Set(title.map(singular));
+      const content = new Set(wordsOf([row.summary,row.alt,...(row.topics||[]).map(t=>data.topics[t])].join(' '))
+        .map(singular));
+      return {row, title, titleSet, content};
+    };
+    const prepared = [...data.facts,...collectionRows].map(make);
+    smartPrepared.set(data, prepared);
+    return prepared;
+  }
+  function distanceOne(a,b) {
+    if (Math.abs(a.length-b.length)>1 || a===b) return false;
+    if (a.length===b.length) {
+      const diff=[];
+      for(let i=0;i<a.length;i++) if(a[i]!==b[i]) diff.push(i);
+      return diff.length===1 || diff.length===2 && diff[1]===diff[0]+1
+        && a[diff[0]]===b[diff[1]] && a[diff[1]]===b[diff[0]];
+    }
+    if(a.length>b.length) [a,b]=[b,a];
+    let i=0;
+    while(i<a.length && a[i]===b[i]) i++;
+    return a.slice(i)===b.slice(i+1);
+  }
+  function smartRank(data, query, filters = {}) {
+    const read = new Set(filters.read || []), saved = new Set(filters.saved || []);
+    const eligible = smartRows(data).filter(({row}) => {
+      const collection = row.kind==='collection', topics = row.topics || [];
+      if (filters.kind==='facts' && collection || filters.kind==='collections' && !collection) return false;
+      if (filters.topic && !topics.includes(filters.topic) || filters.kids && !topics.includes(KIDS)) return false;
+      if (filters.status && filters.status!=='all') {
+        if (collection) return false;
+        if (filters.status==='read' && !read.has(row.id) || filters.status==='unread' && read.has(row.id)
+            || filters.status==='saved' && !saved.has(row.id)) return false;
+      }
+      return true;
+    });
+    const raw = wordsOf(String(query).slice(0,120));
+    const meaningful = raw.filter(w=>!stopWords.has(w));
+    const terms = [...new Set((meaningful.length?meaningful:raw).map(singular))].slice(0,12);
+    const phrase = raw.filter(w=>w!=='xfunfacts').map(singular).join(' ');
+    if (!terms.length) return {rows:eligible.map(x=>x.row), corrected:false};
+    const rank = alternatives => {
+      const hits=[];
+      for (const item of eligible) {
+        let score=item.row.kind==='collection'?0:2, match=true;
+        for (const term of terms) {
+          const variants=alternatives.get(term)||[];
+          if(item.titleSet.has(term)) score+=16;
+          else if(variants.some(v=>item.titleSet.has(v))) score+=11;
+          else if(item.content.has(term)) score+=5;
+          else if(variants.some(v=>item.content.has(v))) score+=3;
+          else if(term.length>=3 && [...item.titleSet].some(w=>w.startsWith(term))) score+=7;
+          else {match=false;break;}
+        }
+        if(!match) continue;
+        const title=item.title.map(singular).join(' ');
+        if(phrase && title===phrase) score+=85;
+        else if(phrase && title.startsWith(phrase+' ')) score+=45;
+        else if(phrase && (' '+title+' ').includes(' '+phrase+' ')) score+=28;
+        hits.push({row:item.row,score});
+      }
+      hits.sort((a,b)=>b.score-a.score || a.row.title.localeCompare(b.row.title) || a.row.slug.localeCompare(b.row.slug));
+      return hits.map(x=>x.row);
+    };
+    const alternatives=new Map(terms.map(t=>[t,(synonyms.get(t)||[]).filter(w=>w!==t)]));
+    const exact=rank(alternatives);
+    if(exact.length) return {rows:exact,corrected:false};
+    // Correct only when exact/synonym matching found nothing. Restrict
+    // candidates to actual titles and one edit, never guess short words.
+    const vocabulary=new Set(eligible.flatMap(x=>[...x.titleSet]));
+    let changed=false;
+    for(const term of terms) {
+      if(term.length<4 || vocabulary.has(term)) continue;
+      const choices=[...vocabulary].filter(w=>distanceOne(term,w)).sort().slice(0,5);
+      if(choices.length) { alternatives.set(term,[...alternatives.get(term),...choices]);changed=true; }
+    }
+    const corrected=changed?rank(alternatives):[];
+    return {rows:corrected,corrected:corrected.length>0};
+  }
+
+  function smartSearchSession(query, filters={}) {
+    let data, result, shown=0, pending, full=false;
+    const cache=new Map();
+    const hasFilter=filters.topic||filters.kids||filters.kind && filters.kind!=='all'||filters.status && filters.status!=='all';
+    async function initialize(forceFull=false) {
+      if (!query.trim() && !hasFilter) {data={topics:{},facts:[]};result={rows:[],corrected:false};full=true;return;}
+      if(!forceFull && fast && !loading) {
+        try {
+          const [descriptive, identities]=await Promise.all([index('smart-search'),index('ids')]);
+          if (descriptive.facts.some(f=>!byId(identities).has(f.id)) ||
+              descriptive.collections.some(c=>!byId(identities).has(c.coverId))) throw new Error('Search identity changed');
+          data=identities; result=smartRank(descriptive,query,filters);return;
+        } catch { refresh=true; }
+      }
+      data=await load();full=true;cache.clear();result=smartRank(data,query,filters);
+    }
+    async function resolveRows(rows) {
+      return Promise.all(rows.map(async row=>{
+        const collection=row.kind==='collection';
+        const fact=full?byId(data).get(collection?row.coverId:row.id):await details(data,collection?row.coverId:row.id,cache);
+        if(!fact || !collection && (fact.slug!==row.slug || fact.title!==row.title)) throw Error('Search result changed');
+        return collection?{...row,cover:fact}:fact;
+      }));
+    }
+    return {next() {
+      if(pending) return pending;
+      pending=(async()=>{
+        if(!result) await initialize();
+        let end=shown+24, reset=false, rows;
+        try {rows=await resolveRows(result.rows.slice(shown,end));}
+        catch(error) {
+          if(full) throw error;
+          refresh=true;await initialize(true);
+          reset=shown>0;rows=await resolveRows(result.rows.slice(reset?0:shown,end));
+        }
+        shown=Math.min(end,result.rows.length);
+        return {topics:data.topics,rows,total:result.rows.length,corrected:result.corrected,reset,hasMore:shown<result.rows.length};
+      })().finally(()=>{pending=null;});
+      return pending;
+    }};
+  }
+
   function scopedFacts(data, scope) {
     if (!scope || scope === 'all') return data.facts;
     if (!pools.has(data)) pools.set(data, new Map());
@@ -686,5 +872,26 @@
     return link;
   }
 
-  window.FunFactsPages = { load, warm, suggest, searchSession, searchCardImages, savedData, moreData, adaptImage, nextSlug, quizCatalog, featureData, dailyFact, homeFact, byId, factUrl, search, scopedFacts, randomPlan, randomValid, commitRandom, fillFeature, card };
+  function smartCard(data, row, images, saved) {
+    if(row.kind!=='collection') {
+      const link=card(data,row,false,images);
+      link.classList.add('ff-search-card');
+      const title=link.querySelector('.ff-card__title');
+      title.before(element('span','ff-search-card__type',saved?'Fact · Saved':'Fact'));
+      if(row.summary) title.after(element('p','ff-search-card__summary',row.summary.replace(/^\[xFunFacts\]\s*/i,'')));
+      return link;
+    }
+    const link=element('a','ff-card ff-search-card ff-search-card--collection');
+    link.href='/collections/'+row.slug+'/';
+    const media=element('span','ff-card__media'), image=element('img');
+    image.width=800;image.height=450;image.loading='lazy';image.decoding='async';
+    if(images) images.defer(image,row.cover);else setImage(image,row.cover,false);
+    media.append(image);
+    link.append(media,element('span','ff-search-card__type','Collection · '+row.count+' facts'),
+      element('h3','ff-card__title',row.title),element('p','ff-search-card__summary',row.summary),
+      tagList(data,row,true));
+    return link;
+  }
+
+  window.FunFactsPages = { load, warm, suggest, searchSession, smartSearchSession, smartRank, smartCard, searchCardImages, savedData, moreData, adaptImage, nextSlug, quizCatalog, featureData, dailyFact, homeFact, byId, factUrl, search, scopedFacts, randomPlan, randomValid, commitRandom, fillFeature, card };
 }());

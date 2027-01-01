@@ -57,7 +57,9 @@ $(function () {
       timer = setTimeout(function () {
         (pages.suggest ? pages.suggest() : pages.load()).then(function (data) {
           if (revision !== requested) return;
-          render(pages.search(data, q).slice(0, 8).map(function (fact) {
+          var matches = pages.search(data, q);
+          if (!matches.length && pages.smartRank) matches = pages.smartRank(data, q, {kind:'facts'}).rows;
+          render(matches.slice(0, 8).map(function (fact) {
             return { name: fact.title, url: pages.factUrl(fact.slug) };
           }));
         }).catch(function () {
@@ -1041,7 +1043,116 @@ $(function () {
   });
 
   var $results = $('[data-ff-search-results]');
-  if ($results.length) {
+  if ($results.length && pages.smartSearchSession && typeof document !== 'undefined') {
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var $status = $('[data-ff-search-status]'), $more = $('[data-ff-search-more]');
+      var $form = $('<form class="ff-search-panel" role="search" aria-label="Search facts and collections" method="get" action="/search/"></form>');
+      var $query = $('<input type="search" name="q" maxlength="120" placeholder="Search facts and collections..." aria-label="Search query" autocomplete="off">')
+        .val((params.get('q') || '').slice(0,120));
+      var $searchRow = $('<div class="ff-search-panel__query"></div>').append($query,
+        $('<button type="submit" class="ff-btn ff-btn--primary">Search</button>'));
+      var $filters = $('<div class="ff-search-panel__filters"></div>');
+      function select(name, label, choices) {
+        var $label = $('<label class="ff-search-panel__field"></label>').append($('<span></span>').text(label));
+        var $select = $('<select></select>').attr('name',name);
+        choices.forEach(function (choice) { $select.append($('<option></option>').val(choice[0]).text(choice[1])); });
+        var value = params.get(name) || choices[0][0];
+        $select.val(choices.some(function (choice) { return choice[0] === value; }) ? value : choices[0][0]);
+        $filters.append($label.append($select));
+        return $select;
+      }
+      var $kind = select('type','Content', [['all','Facts & collections'],['facts','Facts only'],['collections','Collections only']]);
+      var $topic = select('topic','Topic', [['','All topics'],['animals','Animals'],['science-nature','Science & Nature'],
+        ['space','Space'],['places','Places'],['people-history','People & History'],['culture-life','Culture & Life']]);
+      var $state = select('status','Reading status', [['all','All facts'],['read','Read'],['unread','Unread'],['saved','Saved']]);
+      var $kids = $('<input type="checkbox" name="kids" value="1">').prop('checked',params.get('kids')==='1');
+      var $reset = $('<button type="button" class="ff-search-panel__reset">Clear filters</button>');
+      $filters.append($('<label class="ff-search-panel__kids"></label>').append($kids,$('<span>For kids</span>')),$reset);
+      var $hint = $('<p class="ff-search-panel__hint">Reading status applies to facts only. Read history covers the last 30 days on this device.</p>');
+      $form.append($searchRow,$filters,$hint);
+      $status.before($form).addClass('ff-search-status');
+      $more.addClass('ff-search-more');
+      $('#globalSearch').val($query.val());
+      var images = pages.searchCardImages ? pages.searchCardImages() : null;
+      var generation=0, searchSession, pending=false, currentSaved=new Set(), currentQuery='';
+      function updateState(fromKind) {
+        if(fromKind && $kind.val()==='collections') $state.val('all');
+        if($state.val()!=='all') $kind.val('facts');
+        $state.prop('disabled',$kind.val()==='collections');
+      }
+      function start(writeUrl) {
+        updateState(false);
+        var revision=++generation;
+        currentQuery=$query.val().trim().slice(0,120);
+        $('#globalSearch').val(currentQuery);
+        viewed=readHistory();
+        var knownSaved=readList(local,SAVED_KEY);
+        currentSaved=new Set((knownSaved||[]).map(Number));
+        var options={kind:$kind.val(),topic:$topic.val(),status:$state.val(),kids:$kids.prop('checked'),
+          read:(viewed||[]).map(function (h) {return h.i;}),saved:[...currentSaved]};
+        if(writeUrl) {
+          var url=new URL(window.location.href), next=new URLSearchParams();
+          if(currentQuery) next.set('q',currentQuery);
+          if(options.kind!=='all') next.set('type',options.kind);
+          if(options.topic) next.set('topic',options.topic);
+          if(options.status!=='all') next.set('status',options.status);
+          if(options.kids) next.set('kids','1');
+          url.search=next.toString();
+          window.history.replaceState(window.history.state,'',url);
+        }
+        if(images) images.reset();
+        $results.empty().attr('aria-busy','false');
+        $more.prop('hidden',true).prop('disabled',false).removeAttr('aria-busy');
+        pending=false;
+        searchSession=null;
+        if((options.status==='read'||options.status==='unread') && viewed===null ||
+            options.status==='saved' && knownSaved===null) {
+          $status.text('Reading or saved history is unavailable in this browser. Choose another filter.');return;
+        }
+        if(!currentQuery && options.kind==='all' && !options.topic && options.status==='all' && !options.kids) {
+          $status.text('Enter a search term or choose a filter.');return;
+        }
+        searchSession=pages.smartSearchSession(currentQuery,options);
+        $status.text('Searching…');
+        showMore(revision);
+      }
+      function showMore(revision) {
+        if(pending||!searchSession||revision!==generation) return;
+        pending=true;
+        $results.attr('aria-busy','true');
+        $more.prop('disabled',true).attr('aria-busy','true');
+        searchSession.next().then(function (data) {
+          if(revision!==generation) return;
+          if(data.reset) { if(images) images.reset(); $results.empty(); }
+          var cards=data.rows.map(function (row) {return pages.smartCard(data,row,images,currentSaved.has(row.id));});
+          $results.append(cards);
+          if(images) images.observe(cards);
+          markRead();
+          var queryLabel=currentQuery?' for "'+currentQuery+'"':'';
+          $status.text(data.total ? data.total.toLocaleString('en-US')+' '+(data.total===1?'result':'results')+queryLabel
+            +(data.corrected?' · Including similar spellings':'') : 'No results'+queryLabel+'. Try another search or clear filters.');
+          $more.text('Load more results').prop('hidden',!data.hasMore);
+        }).catch(function () {
+          if(revision!==generation) return;
+          $status.text("Couldn't load results. Try again.");
+          $more.text('Try again').prop('hidden',false);
+        }).finally(function () {
+          if(revision!==generation) return;
+          pending=false;$results.attr('aria-busy','false');
+          $more.prop('disabled',false).removeAttr('aria-busy');
+        });
+      }
+      $form.on('submit',function(e){e.preventDefault();start(true);});
+      $kind.on('change',function(){updateState(true);start(true);});
+      $topic.add($state).add($kids).on('change',function(){start(true);});
+      $reset.on('click',function(){$kind.val('all');$topic.val('');$state.val('all');$kids.prop('checked',false);start(true);});
+      $more.on('click',function(){showMore(generation);});
+      window.addEventListener('pageshow',function(e){if(e.persisted)start(false);});
+      window.addEventListener('storage',function(e){if(e.key===HISTORY_KEY||e.key===SAVED_KEY)start(false);});
+      start(false);
+    }());
+  } else if ($results.length) {
     var query = (new URLSearchParams(window.location.search).get('q') || '').trim();
     $('#globalSearch').val(query);
     $results.attr('aria-busy', String(!!query));
