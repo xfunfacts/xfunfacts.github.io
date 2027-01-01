@@ -81,6 +81,7 @@ function finish(){
  if(!g.completed){
   const correct=g.answers.filter(a=>a.right).length,seconds=Math.max(0,Math.min(86400,Math.round((Date.now()-g.started)/1000))),already=!!read()[g.day],first=record(g.day,{correct,seconds});
   g.completed={correct,seconds,savedText:already?'Practice round · First score: '+first.correct*10+' pts':storageFailed?'Result saved for this visit only. Browser storage is unavailable.':'First result saved.'};
+  try{window.FunFactsLearning?.activity()}catch{}
  }
  renderResult(g,g.completed);
 }

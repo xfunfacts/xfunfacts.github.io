@@ -1272,3 +1272,91 @@ $(function () {
 
 /* B28 daily navigation; no extra requests on other pages. */
 (()=>{function dailyNav(){const href='/daily-challenge/';for(const nav of document.querySelectorAll('nav.ff-nav,nav.ff-menu__nav')){if(nav.querySelector('a[href="'+href+'"]'))continue;const a=document.createElement('a');a.href=href;a.className=nav.classList.contains('ff-menu__nav')?'ff-menu__link':'ff-nav__link';a.textContent='Daily Challenge';if(location.pathname===href)a.setAttribute('aria-current','page');const saved=nav.querySelector('a[href="/saved/"]');nav.insertBefore(a,saved||null)}if(!document.querySelector('style[data-b28-nav]')){const s=document.createElement('style');s.dataset.b28Nav='';s.textContent='@media(min-width:760px) and (max-width:1460px){.ff-header .ff-nav{display:none}.ff-header .ff-icon-btn--menu{display:grid}.ff-menu:not([hidden]){display:block!important}}';document.head.append(s)}if(location.pathname==='/quiz/'){const target=document.getElementById('quiz-panel');if(target){const add=()=>{if(target.querySelector('.quiz-result')&&!target.querySelector('[data-b28-result-link]')){const a=document.createElement('a');a.dataset.b28ResultLink='';a.href=href;a.className='ff-btn ff-btn--tint';a.textContent='Play Daily Challenge';target.append(a)}};new MutationObserver(add).observe(target,{childList:true,subtree:true});add()}}}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',dailyNav,{once:true});else dailyNav()})();
+
+
+/* B31: local, account-free learning progress. No additional requests on fact pages. */
+(()=>{
+'use strict';
+function createLearning(store,clock=()=>Date.now(),notify=()=>{}){
+ const KEY='xff.learning.v1',DAY=86400000,MAX=100000, iso=t=>new Date(t).toISOString().slice(0,10), clone=v=>JSON.parse(JSON.stringify(v)), validId=n=>Number.isSafeInteger(n)&&n>0, nat=n=>Number.isSafeInteger(n)&&n>=0&&n<=1e9;
+ const dayOk=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T00:00:00Z'))&&iso(Date.parse(d+'T00:00:00Z'))===d&&d<=iso(clock());
+ const qBlank=()=>({games:0,answered:0,correct:0,points:0,best:0});
+ const fresh=()=>({v:1,reads:{},days:[],quiz:qBlank(),daily:{},observed:qBlank(),seenDaily:[],since:0});
+ let memory=fresh(),warning='',blocked=false,volatileDirty=false;
+ function read(key,fallback){try{if(!store)throw Error();const raw=store.getItem(key);return raw===null?fallback:JSON.parse(raw)}catch{warning='Some browser data is unavailable. Export a backup to keep your progress.';return fallback}}
+ const qValid=q=>q&&Object.keys(qBlank()).every(k=>nat(q[k]))&&q.correct<=q.answered&&q.best<=q.points;
+ const cleanQ=q=>Object.fromEntries(Object.keys(qBlank()).map(k=>[k,q[k]]));
+ function validate(s){
+  if(!s||s.v!==1||!s.reads||Array.isArray(s.reads)||typeof s.reads!=='object'||Object.keys(s.reads).length>MAX||!Array.isArray(s.days)||s.days.length>MAX||!qValid(s.quiz)||!s.daily||Array.isArray(s.daily)||typeof s.daily!=='object'||Object.keys(s.daily).length>MAX)throw Error('Invalid learning progress data');
+  const result=fresh(),now=clock();
+  for(const [k,t] of Object.entries(s.reads)){if(!/^[1-9]\d*$/.test(k)||!validId(Number(k))||!Number.isSafeInteger(t)||t<=0||t>now)throw Error('Invalid fact record');result.reads[k]=t}
+  if(!s.days.every(dayOk))throw Error('Invalid learning day');result.days=[...new Set(s.days)].sort();result.quiz=cleanQ(s.quiz);
+  for(const [d,n] of Object.entries(s.daily)){if(!dayOk(d)||!Number.isInteger(n)||n<0||n>10)throw Error('Invalid daily score');result.daily[d]=n}
+  return result;
+ }
+ function load(){if(volatileDirty)return clone(memory);const raw=read(KEY,null);if(!raw)return clone(memory);try{const s=validate(raw);if(qValid(raw.observed))s.observed=cleanQ(raw.observed);if(Array.isArray(raw.seenDaily))s.seenDaily=raw.seenDaily.filter(dayOk).slice(0,MAX);if(Number.isSafeInteger(raw.since)&&raw.since>=0&&raw.since<=clock())s.since=raw.since;memory=s;blocked=false;return clone(s)}catch{warning='Existing progress could not be read. Import a valid backup or reset progress to recover it.';blocked=true;return clone(memory)}}
+ function save(s,explicit=false){memory=clone(s);try{if(!store||blocked&&!explicit)throw Error();store.setItem(KEY,JSON.stringify(s));blocked=false;volatileDirty=false;warning='';}catch{volatileDirty=true;warning='Progress is available for this visit only because browser storage could not be saved.';}notify();return clone(s)}
+ function legacyQuiz(){const r=read('xff.quiz.v1',{});const n=v=>nat(v)?v:0;const q={games:n(r?.games),answered:n(r?.answered),correct:n(r?.correct),points:n(r?.total),best:Math.max(0,...Object.values(r?.best||{}).slice(0,1000).map(n))};q.correct=Math.min(q.correct,q.answered);q.best=Math.min(q.best,q.points);return {q,records:Array.isArray(r?.records)?r.records.slice(0,100):[]}}
+ function legacyDaily(){const r=read('xff.daily.v1',{});return Object.entries(r||{}).filter(([d,v])=>dayOk(d)&&v&&Number.isInteger(v.correct)&&v.correct>=0&&v.correct<=10).slice(0,MAX)}
+ function savedIds(){const r=read('ff_saved',[]);return Array.isArray(r)?[...new Set(r.filter(v=>typeof v==='number'||typeof v==='string'&&/^[1-9]\d*$/.test(v)).map(Number).filter(validId))]:[]}
+ function sync(fact,activity=false){
+  const s=load(),before=JSON.stringify(s),now=clock(),days=new Set(s.days);let count=Object.keys(s.reads).length;
+  function mark(t){if(Number.isSafeInteger(t)&&t>s.since&&t<=now&&days.size<MAX)days.add(iso(t))}
+  function factMark(i,t){if(!validId(i)||!Number.isSafeInteger(t)||t<=s.since||t>now)return;if(!Object.prototype.hasOwnProperty.call(s.reads,i)){if(count>=MAX)return;count++}s.reads[i]=Math.max(s.reads[i]||0,t);mark(t)}
+  const h=read('ff_history',[]);if(Array.isArray(h))for(const x of h.slice(-2000))if(x)factMark(x.i,x.t);
+  if(validId(fact))factMark(fact,now);
+  const {q,records}=legacyQuiz();for(const k of ['games','answered','correct','points'])s.quiz[k]=Math.min(1e9,s.quiz[k]+Math.max(0,q[k]-s.observed[k]));
+  if(q.best>s.observed.best)s.quiz.best=Math.max(s.quiz.best,q.best);
+  if(q.games>s.observed.games){for(const r of records.slice(0,Math.min(100,q.games-s.observed.games)))if(r&&nat(r.score)&&Number.isSafeInteger(r.at)&&r.at>s.since&&r.at<=now)s.quiz.best=Math.max(s.quiz.best,r.score)}
+  s.quiz.correct=Math.min(s.quiz.correct,s.quiz.answered);s.quiz.best=Math.min(s.quiz.best,s.quiz.points);
+  s.observed=q;for(const r of records)if(r)mark(r.at);
+  const seen=new Set(s.seenDaily);for(const [d,v] of legacyDaily()){if(!seen.has(d)){if(seen.size>=MAX)break;s.daily[d]=v.correct;seen.add(d);const played=dayOk(v.played)?v.played:d;if(!s.since||played>=iso(s.since))days.add(played)}}
+  s.seenDaily=[...seen].sort();if(activity)mark(now);s.days=[...days].sort();
+  return before===JSON.stringify(s)?s:save(s);
+ }
+ function baseline(s){s.since=clock();s.observed=legacyQuiz().q;s.seenDaily=legacyDaily().map(x=>x[0]).sort();return s}
+ function exportData(){const s=sync();return {format:'xfunfacts-learning',version:1,progress:validate(s),saved:savedIds()}}
+ function validateBackup(data){if(!data||data.format!=='xfunfacts-learning'||data.version!==1||!Array.isArray(data.saved)||data.saved.length>MAX||!data.saved.every(validId))throw Error('Not a valid xFunFacts learning backup');return validate(data.progress)}
+ function importData(data){const s=baseline(validateBackup(data));const merged=[...new Set([...savedIds(),...data.saved])];try{store.setItem('ff_saved',JSON.stringify(merged))}catch{throw Error('Browser storage is unavailable; backup was not imported')}return save(s,true)}
+ function streak(s=sync()){const ds=s.days;let longest=0,run=0,prior=0;for(const d of ds){const t=Date.parse(d+'T00:00:00Z');run=t-prior===DAY?run+1:1;longest=Math.max(longest,run);prior=t}let current=0;const set=new Set(ds);let t=Date.parse(iso(clock())+'T00:00:00Z');if(!set.has(iso(t)))t-=DAY;while(set.has(iso(t))){current++;t-=DAY}return{current,longest}}
+ return {KEY,sync:()=>sync(),recordFact:i=>sync(i),activity:()=>sync(null,true),savedIds,streak,exportData,validateBackup,importData,reset:()=>save(baseline(fresh()),true),warning:()=>warning};
+}
+let storage;try{storage=window.localStorage}catch{}
+const api=createLearning(storage,()=>Date.now(),()=>window.dispatchEvent(new Event('xff-learning')));
+window.FunFactsLearning=api;
+const href='/my-progress/',slug=/^[a-z0-9][a-z0-9_-]*$/;
+const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
+const link=(text,url,cls)=>{const a=node('a',text,cls);a.href=url;return a};
+function measure(ids,reads){const n=ids.reduce((sum,id)=>sum+(Object.prototype.hasOwnProperty.call(reads,id)?1:0),0);return {read:n,total:ids.length,percent:ids.length?Math.round(n*100/ids.length):0}}
+api.measure=measure;
+function meter(m,label){const p=node('progress');p.max=m.total||1;p.value=m.read;p.setAttribute('aria-label',label);return p}
+function mini(anchor,kind,key){
+ const box=node('section',undefined,'ff-learning-mini');box.dataset.ffLearningMini=kind;
+ const heading=node('h2',kind==='home'?'My Learning Progress':'Your learning progress');
+ const status=node('p','Loading progress…','ff-learning-mini__summary');status.setAttribute('role','status');
+ const bar=meter({total:1,read:0},'Facts explored');bar.hidden=true;
+ const button=link('View My Progress',href,'ff-btn ff-btn--tint');
+ box.append(heading,status,bar,button);anchor.after(box);
+ let data=null,started=false;
+ function paint(){if(!data)return;const state=api.sync(),ids=kind==='collection'?data.collections.find(c=>c.slug===key)?.members:kind==='topic'?data.facts.filter(f=>f.topics.includes(key)).map(f=>f.id):data.facts.map(f=>f.id);
+ if(!ids||!ids.length){status.textContent='Progress is not available for this collection yet.';bar.hidden=true;return}
+ const m=measure(ids,state.reads);status.textContent=m.read.toLocaleString()+' / '+m.total.toLocaleString()+' facts explored · '+m.percent+'%';bar.max=m.total;bar.value=m.read;bar.hidden=false;}
+ function start(){if(started)return;started=true;const pages=window.FunFactsPages;if(!pages?.progressCatalog){status.textContent='Progress is temporarily unavailable.';return}
+ pages.progressCatalog({collections:kind==='collection'}).then(d=>{data=d;paint()}).catch(()=>{status.textContent='Progress is temporarily unavailable. Open My Progress to retry.'})}
+ if('IntersectionObserver' in window){const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){observer.disconnect();start()}},{rootMargin:'150px'});observer.observe(box)}else start();
+ window.addEventListener('xff-learning',()=>queueMicrotask(paint));window.addEventListener('storage',e=>{if(e.key===api.KEY)paint()});
+}
+function init(){
+ if(document.querySelector('meta[name="robots"][content*="noarchive"]'))return;
+ for(const nav of document.querySelectorAll('nav.ff-nav,nav.ff-menu__nav')){
+ if(nav.querySelector('a[href="'+href+'"]'))continue;const a=link('My Progress',href,nav.classList.contains('ff-menu__nav')?'ff-menu__link':'ff-nav__link');if(location.pathname===href)a.setAttribute('aria-current','page');const saved=nav.querySelector('a[href="/saved/"]');saved?saved.after(a):nav.append(a)}
+ const fact=document.querySelector('[data-ff-fact][data-ff-id]');if(fact)api.recordFact(Number(fact.dataset.ffId));
+ const path=location.pathname,segments=path.split('/').filter(Boolean),topics=['animals','science-nature','space','places','people-history','culture-life','fun-facts-for-kids'];
+ if(path==='/'){const anchor=document.querySelector('.ff-home-collections');if(anchor)mini(anchor,'home')}
+ else if(segments.length===1&&topics.includes(segments[0])){const anchor=document.querySelector('.ff-banner-wrap');if(anchor)mini(anchor,'topic',segments[0])}
+ else if(segments[0]==='collections'&&segments[1]&&slug.test(segments[1])){const anchor=document.querySelector('.ff-collection-range');if(anchor)mini(anchor,'collection',segments[1])}
+ else if(['/quiz/','/daily-challenge/','/saved/','/collections/'].includes(path)){
+ const anchor=document.querySelector('.quiz-intro, .ff-pagehead__title');if(anchor){const a=link('View My Progress',href,'ff-learning-inline');if(anchor.classList.contains('quiz-intro'))anchor.append(a);else anchor.after(a)}}
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+})();

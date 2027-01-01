@@ -970,5 +970,25 @@
     return link;
   }
 
-  window.FunFactsPages = { load, warm, suggest, searchSession, smartSearchSession, smartRank, smartCard, searchCardImages, savedData, moreData, adaptImage, nextSlug, quizCatalog, featureData, dailyFact, homeFact, byId, factUrl, search, scopedFacts, randomPlan, randomValid, commitRandom, fillFeature, card };
+  let progressCollections;
+  async function progressCatalog({collections=false,links=false}={}) {
+    if (!fast) {
+      const data=await load(), map=byId(data);
+      const cs=(data.collections||[]).filter(c=>c.status===undefined||c.status==='published').map(c=>({slug:c.slug,title:c.title,members:[...new Set(c.members.filter(i=>map.has(i)))]})).filter(c=>slugPattern.test(c.slug)&&c.members.length);
+      return {...data,collections:collections?cs:[]};
+    }
+    const data=await index(links?'next':'ids');
+    if(!collections)return {...data,collections:[]};
+    if(!progressCollections)progressCollections=get('/assets/fast/progress.json').then(parse).catch(e=>{progressCollections=null;throw e});
+    const item=await progressCollections, map=byId(data), seen=new Set();
+    if(item.v!==1||item.catalog!==data.catalog||!Array.isArray(item.collections))throw new Error('Learning catalog differs from published release');
+    const cs=item.collections.map(row=>{
+      if(!Array.isArray(row)||row.length!==3)throw new Error('Invalid collection progress record');
+      const [slug,title,members]=row;
+      if(!slugPattern.test(slug)||seen.has(slug)||typeof title!=='string'||!Array.isArray(members)||!members.length||new Set(members).size!==members.length||members.some(i=>!map.has(i)))throw new Error('Invalid collection progress members');
+      seen.add(slug);return {slug,title,members};
+    });
+    return {...data,collections:cs};
+  }
+  window.FunFactsPages = { progressCatalog, load, warm, suggest, searchSession, smartSearchSession, smartRank, smartCard, searchCardImages, savedData, moreData, adaptImage, nextSlug, quizCatalog, featureData, dailyFact, homeFact, byId, factUrl, search, scopedFacts, randomPlan, randomValid, commitRandom, fillFeature, card };
 }());

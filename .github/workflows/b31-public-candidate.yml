@@ -1,0 +1,29 @@
+name: B31 public candidate
+on:
+  push:
+    branches: [codex/b31-learning-public]
+permissions:
+  contents: write
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install lxml selenium
+      - run: python .b31-test/prepare.py
+      - run: |
+          node --check assets/js/script.js
+          node --check assets/js/pages-data.js
+          node --check assets/js/learning-progress.js
+          node .b31-test/core.cjs
+      - run: python .b31-test/browser.py
+      - run: |
+          git add assets/fast/progress.json my-progress/index.html '*.html'
+          git status --short
+          git config user.name "xFunFacts release verification"
+          git config user.email "actions@users.noreply.github.com"
+          git commit -m "Generate verified B31 public progress route and catalog" && git push origin HEAD:refs/heads/codex/b31-learning-public

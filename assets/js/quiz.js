@@ -7,7 +7,7 @@ const KIDS='fun-facts-for-kids';
 const ordinary=Object.keys(topics).filter(t=>t!=='all'&&t!==KIDS);
 for(const t of ordinary)topics[KIDS+':'+t]='Kids: '+topics[t];
 const isKidsScope=s=>s===KIDS||ordinary.some(t=>s===KIDS+':'+t);
-function requestedKidsScope(){try{const s=new URL(location.href).searchParams.get('topic');return isKidsScope(s)?s:''}catch{return ''}}
+function requestedKidsScope(){try{const s=new URL(location.href).searchParams.get('topic');return isKidsScope(s)||ordinary.includes(s)?s:''}catch{return ''}}
 const collectionScopes=new Map();
 const requestedCollection=(()=>{try{const slug=new URL(location.href).searchParams.get('collection');return slug&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)&&slug.length<=100?'collection:'+slug:''}catch{return ''}})();
 const entryScope=requestedCollection||requestedKidsScope();
@@ -21,7 +21,7 @@ function registerCollections(data){
  }
 }
 function visibleTopics(){
- return Object.entries(topics).filter(([t])=>requestedCollection?t===requestedCollection:entryScope?isKidsScope(t):!t.includes(':'));
+ return Object.entries(topics).filter(([t])=>requestedCollection?t===requestedCollection:isKidsScope(entryScope)?isKidsScope(t):!t.includes(':'));
 }
 function inScope(q,scope){
  if(scope==='all')return true;
@@ -67,7 +67,7 @@ function openScopedFact(event){
  }catch{try{child?.close()}catch{}}
 }
 panel?.addEventListener?.('click',openScopedFact);
-const quizURL=()=>{let u=new URL(location.href);u.search='';u.hash='';const scope=game?.scope||currentScope;if(isCollectionScope(scope))u.searchParams.set('collection',scope.slice(11));else if(isKidsScope(scope))u.searchParams.set('topic',scope);return u};
+const quizURL=()=>{let u=new URL(location.href);u.search='';u.hash='';const scope=game?.scope||currentScope;if(isCollectionScope(scope))u.searchParams.set('collection',scope.slice(11));else if(isKidsScope(scope)||ordinary.includes(scope))u.searchParams.set('topic',scope);return u};
 const scrollToQuiz=el=>{if(el?.scrollIntoView)el.scrollIntoView({block:'start',behavior:'auto'})};
 function scoreStats(){
  const acc=pct(state.correct,state.answered);
@@ -245,7 +245,7 @@ function finish(){
  if(game.done||!game.results.length)return;
  game.done=true;const count=game.results.length,right=game.results.filter(r=>r.right).length,percent=pct(right,count),label=rank(percent),key=game.scope+':'+(game.unlimited?'unlimited':count);
  state.total+=game.score;state.answered+=count;state.correct+=right;state.games=(state.games||0)+1;state.best[key]=Math.max(state.best[key]||0,game.score);
- state.records.unshift({scope:game.scope,count,mode:game.unlimited?'unlimited':game.challenge?'challenge':'fixed',score:game.score,correct:right,rank:label,at:Date.now()});state.records=state.records.slice(0,100);syncCycles();persist();
+ state.records.unshift({scope:game.scope,count,mode:game.unlimited?'unlimited':game.challenge?'challenge':'fixed',score:game.score,correct:right,rank:label,at:Date.now()});state.records=state.records.slice(0,100);syncCycles();persist();try{window.FunFactsLearning?.activity()}catch{}
  saveResult();renderResult();scrollToQuiz(panel);
 }
 function renderResult(extra=''){
@@ -294,7 +294,7 @@ function decodeChallenge(raw){
    const hex=Array.from(bytes,x=>x.charCodeAt(0).toString(16).padStart(2,'0')).join('');ids=hex.match(/.{24}/g)
  }else throw Error('Invalid version');
  if(!Number.isInteger(d.score)||d.score<0||d.score>ids.length*10||d.score%10!==0||!Object.hasOwn(topics,d.scope))throw Error('Invalid score');
- const questions=ids.map(id=>questionIds.get(id));if(questions.some(q=>!q||!inScope(q,d.scope)||(requestedCollection?d.scope!==requestedCollection:entryScope&&!isKidsScope(d.scope))))throw Error('Questions unavailable');
+ const questions=ids.map(id=>questionIds.get(id));if(questions.some(q=>!q||!inScope(q,d.scope)||(requestedCollection?d.scope!==requestedCollection:isKidsScope(entryScope)&&!isKidsScope(d.scope))))throw Error('Questions unavailable');
  return {...d,ids,questions};
 }
 function parseChallenge(){
@@ -367,7 +367,7 @@ Promise.all([loadQuizBank(),loadQuizCatalog(),fetch('/quiz/collection-index.json
   restoredCollection=restoreResult();
  }
  if(restored||restoredCollection)return;
- if(entryScope&&!requestedCollection){
+ if(isKidsScope(entryScope)&&!requestedCollection){
   const h=document.querySelector('.quiz-intro h1');if(h)h.textContent='Fun Facts Quiz for Kids';
  }
  if(!bank.length){panel.innerHTML='<h2>Questions coming soon</h2><p>Check back when more questions have been reviewed.</p>';return}
