@@ -803,3 +803,61 @@ html[data-ff-theme=dark] { --ff-border:#64748b; }
   #content .quiz-daily-card__icon { width: 42px; height: 42px; font-size: 23px; }
   #content .ff-collections [data-collection-quiz]:not([style]) ~ .ff-collection-range { margin-block-start: 18px; }
 }
+
+/* B30: mobile touch targets, compact header and comfortable reading.
+   Preserve desktop layout and the B28 spacing / color system. */
+@media (max-width: 759.98px) {
+  .ff-header .ff-header__bar { position: relative; }
+  .ff-header .ff-theme-control { position: static; }
+  .ff-header .ff-theme-panel {
+    inset-inline: auto 10px; top: calc(100% - 3px);
+    max-width: calc(100vw - 20px);
+  }
+  .ff-header .ff-icon-btn { min-height: 44px; }
+  .ff-header .ff-menu {
+    max-height: calc(100vh - 70px);
+    max-height: calc(100dvh - 70px);
+    overscroll-behavior-y: contain;
+  }
+  .ff-header .ff-menu__topic { min-width: 0; overflow-wrap: anywhere; }
+  .ff-header .ff-menu__link { height: auto; min-height: 48px; padding-block: 10px; }
+  #content .ff-article__body {
+    font-size: clamp(16px, 4.3vw, 18px); line-height: 1.7;
+    gap: 16px; overflow-wrap: anywhere;
+  }
+  #content .ff-article__title, #content .ff-pagehead__title,
+  #content .ff-feature__title, #content .ff-collection-card {
+    overflow-wrap: anywhere;
+  }
+  #content .ff-article__body table { display: block; max-width: 100%; overflow-x: auto; }
+  #content .ff-article > .ff-buttons {
+    display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px;
+  }
+  #content .ff-article > .ff-buttons > [data-ff-next] { grid-column: 1 / -1; }
+  #content :is(.ff-article > .ff-buttons,.ff-collection-actions,.ff-feature .ff-buttons) .ff-btn {
+    min-height: 44px; min-width: 0; white-space: normal;
+    padding-inline: 9px; text-align: center; line-height: 1.25;
+  }
+  #content .ff-collection-actions {
+    display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px;
+  }
+  #content :is(.ff-chip,.ff-topic-chip) { min-height: 44px; }
+  #content .ff-chips { overscroll-behavior-x: contain; }
+  #content .ff-search-panel select { font-size: 16px; }
+  #content :is(.quiz-actions,.quiz-result-actions,.quiz-share-grid,.quiz-image-actions,.daily-actions) .ff-btn {
+    min-height: 44px; min-width: 0; white-space: normal; line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+  #content :is(.quiz-fields select,.daily-choices button) { min-height: 48px; font-size: 16px; }
+  #content :is(.quiz-question,.daily-question,.quiz-result-rank h2,.daily-review) { overflow-wrap: anywhere; }
+  #content .daily-result-actions { row-gap: 12px; }
+  #content .quiz-panel :is(button,a,input,select):focus-visible { scroll-margin-block: 90px; }
+  #content .ff-pager__page { min-height: 44px; }
+}
+@media (max-width: 360px) {
+  #content .ff-search-panel__field { grid-column: 1 / -1; }
+  #content .ff-banner__count { grid-column: 1 / -1; justify-self: start; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ff-btn,.ff-card,.ff-chip,.ff-topic-chip,.ff-icon-btn { transition: none; }
+}
