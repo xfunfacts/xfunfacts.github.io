@@ -14,10 +14,4 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install selenium
-      - run: python b30-mobile-audit.py
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: mobile-audit
-          path: b30-audit.json
-          retention-days: 3
+      - run: python b30-mobile-flow.py
