@@ -51,7 +51,7 @@ def collect(version):
                 m=measure();m.update(route=route,theme=theme);summary.append(m)
                 assert m["width"]==width and m["main"], (version,route,width,theme,m)
                 if version=="after":
-                    assert m["doc"]<=width+1,(route,width,theme,m)
+                    assert m["doc"]<=width+1,(route,width,theme,m,d.execute_script("return [...document.querySelectorAll('body *')].map(e=>[e.tagName,e.className&&String(e.className).slice(0,120),e.getBoundingClientRect().right]).filter(x=>x[2]>innerWidth+2).slice(0,20)"))
                     assert all(x[2]>=-1 and x[3]<=width+1 for x in m["headerButtons"]),(route,width,theme,m)
                     if width<760:
                         assert all(x[1]>=44 for x in m["headerButtons"]),(route,width,theme,m)
