@@ -1,4 +1,4 @@
-import json,time,threading,datetime
+import json,time,threading,datetime,tempfile
 from functools import partial
 from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
 from pathlib import Path
@@ -43,6 +43,7 @@ try:
     a,b=map(facts.get,c[2][:2])
     go('/'+a['slug']+'/')
     wait.until(lambda _:len(state().get('reads',{}))==1)
+    assert driver.execute_script("return !performance.getEntriesByType('resource').some(x=>x.name.includes('/assets/fast/progress.json')||x.name.includes('/assets/js/learning-progress.js'))")
     go('/'+a['slug']+'/')
     wait.until(lambda _:len(state().get('reads',{}))==1)
     go('/'+b['slug']+'/')
@@ -60,7 +61,10 @@ try:
             driver.execute_script("document.documentElement.setAttribute('data-ff-theme',arguments[0])",theme)
             time.sleep(.1)
             sw,vw=overflow('progress',width);assert vw==width and sw<=vw+2,(width,theme,sw,vw)
-    print('Dashboard viewport matrix PASS',flush=True)
+    viewport(390)
+    click('.ff-icon-btn--menu')
+    shown('.ff-menu__nav a[href="/my-progress/"]')
+    print('Dashboard viewport matrix and mobile menu PASS',flush=True)
     for route,selector in [('/', '[data-ff-learning-mini=home]'),('/animals/','[data-ff-learning-mini=topic]'),('/fun-facts-for-kids/','[data-ff-learning-mini=topic]'),('/collections/'+c[0]+'/','[data-ff-learning-mini=collection]')]:
         for width in [390,1366]:
             viewport(width);go(route)
@@ -71,7 +75,7 @@ try:
     print('Home, topic, Kids, collection progress PASS',flush=True)
     viewport(1366);go('/quiz/?topic=animals')
     wait.until(lambda _:driver.find_element(By.ID,'quiz-topic').get_attribute('value')=='animals')
-    Select(driver.find_element(By.ID,'quiz-count')).select_by_value('5')
+    Select(driver.find_element(By.ID,'quiz-count')).select_by_visible_text('5')
     click('#quiz-start')
     for i in range(5):
         click('[data-answer]');click('#quiz-next')
@@ -91,12 +95,25 @@ try:
     assert state()['daily']==before
     print('Daily Challenge first result and history back PASS',flush=True)
     go('/my-progress/');shown('.ff-learning-section')
+    # Export through the actual dashboard control, then restore the downloaded JSON.
+    tmp=tempfile.TemporaryDirectory()
+    driver.execute_cdp_cmd('Page.setDownloadBehavior',{'behavior':'allow','downloadPath':tmp.name})
+    textbtn('Export progress').click()
+    backup=wait.until(lambda _:next(iter(Path(tmp.name).glob('xfunfacts-learning-*.json')),None))
+    assert json.loads(backup.read_text())['progress']['quiz']['games']==1
     textbtn('Reset learning progress').click();driver.switch_to.alert.dismiss()
     assert len(state()['reads'])==2
     textbtn('Reset learning progress').click();driver.switch_to.alert.accept()
     wait.until(lambda _:len(state().get('reads',{}))==0)
     assert state()['quiz']['games']==0
     assert driver.execute_script("return JSON.parse(localStorage.getItem('xff.quiz.v1')).games") == 1
-    print('Reset safety and cancellation PASS',flush=True)
+    file=driver.find_element(By.CSS_SELECTOR,'input[type=file]')
+    driver.execute_script('arguments[0].hidden=false',file)
+    file.send_keys(str(backup))
+    wait.until(EC.alert_is_present()).accept()
+    wait.until(lambda _:len(state().get('reads',{}))==2 and state()['quiz']['games']==1)
+    assert state()['daily']==before
+    tmp.cleanup()
+    print('Export, import, reset safety and cancellation PASS',flush=True)
 finally:
     driver.quit();server.shutdown()
