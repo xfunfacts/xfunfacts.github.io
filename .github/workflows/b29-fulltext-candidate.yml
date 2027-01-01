@@ -1,0 +1,25 @@
+name: B29 full text candidate
+on:
+  push:
+    branches: [codex/b29-fulltext-candidate]
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    if: github.ref == 'refs/heads/codex/b29-fulltext-candidate'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install lxml selenium
+      - run: python b29-fulltext-build.py .
+      - run: python b29-candidate-test.py
+      - run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add assets/fast/text
+          git commit -m 'Generate verified public text search index'
+          git push origin HEAD:refs/heads/codex/b29-fulltext-candidate

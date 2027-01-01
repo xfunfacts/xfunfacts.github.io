@@ -1089,7 +1089,7 @@ $(function () {
         viewed=readHistory();
         var knownSaved=readList(local,SAVED_KEY);
         currentSaved=new Set((knownSaved||[]).map(Number));
-        var options={kind:$kind.val(),topic:$topic.val(),status:$state.val(),kids:$kids.prop('checked'),
+        var options={kind:$kind.val(),topic:$topic.val(),status:$state.val(),kids:$kids.prop('checked'),fulltext:true,
           read:(viewed||[]).map(function (h) {return h.i;}),saved:[...currentSaved]};
         if(writeUrl) {
           var url=new URL(window.location.href), next=new URLSearchParams();
@@ -1130,8 +1130,9 @@ $(function () {
           if(images) images.observe(cards);
           markRead();
           var queryLabel=currentQuery?' for "'+currentQuery+'"':'';
-          $status.text(data.total ? data.total.toLocaleString('en-US')+' '+(data.total===1?'result':'results')+queryLabel
-            +(data.corrected?' · Including similar spellings':'') : 'No results'+queryLabel+'. Try another search or clear filters.');
+          $status.text((data.total ? data.total.toLocaleString('en-US')+' '+(data.total===1?'result':'results')+queryLabel
+            +(data.corrected?' · Including similar spellings':'') : 'No results'+queryLabel+'. Try another search or clear filters.')
+            +(data.partial?' Full-text search temporarily unavailable; showing title and description matches.':''));
           $more.text('Load more results').prop('hidden',!data.hasMore);
         }).catch(function () {
           if(revision!==generation) return;

@@ -553,7 +553,69 @@
     while(i<a.length && a[i]===b[i]) i++;
     return a.slice(i)===b.slice(i+1);
   }
-  function smartRank(data, query, filters = {}) {
+  function queryTerms(query) {
+    const raw=wordsOf(String(query).slice(0,120)), meaningful=raw.filter(w=>!stopWords.has(w));
+    return [...new Set((meaningful.length?meaningful:raw).map(singular))].slice(0,12);
+  }
+  const textParts=new Map();
+  let textManifest;
+  function textBucket(word) {
+    let hash=2166136261;
+    for(const ch of word) hash=Math.imul(hash^ch.codePointAt(0),16777619);
+    return (hash>>>0)%64;
+  }
+  async function digestHex(bytes) {
+    if(!window.crypto?.subtle) return null;
+    return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+  }
+  function loadTextManifest() {
+    if(!release) release=get('/xfunfacts-release.json').then(parse);
+    if(!textManifest) textManifest=Promise.all([release,get('/assets/fast/text/manifest.json','no-cache')])
+      .then(async ([receipt,bytes])=>{
+        const value=parse(bytes), hash=await digestHex(bytes);
+        if(value.v!==1 || value.catalog!==receipt.catalog_sha256 || value.count!==receipt.article_count
+            || !Array.isArray(value.parts) || value.parts.length!==64 || value.parts.some(h=>!/^[a-f0-9]{64}$/.test(h))
+            || receipt.fulltext_sha256 && hash && hash!==receipt.fulltext_sha256) throw Error('Different full-text release');
+        return value;
+      }).catch(error=>{textManifest=null;throw error;});
+    return textManifest;
+  }
+  async function fulltextMatches(data,query) {
+    const terms=queryTerms(query);
+    if(!terms.length) return new Map();
+    const manifest=await loadTextManifest();
+    if(data.catalog!==manifest.catalog || data.facts.length!==manifest.count) throw Error('Search catalog order is unverified');
+    const variants=[...new Set(terms.flatMap(t=>[t,...(synonyms.get(t)||[])]))];
+    const buckets=new Map();
+    for(const term of variants) {
+      const part=textBucket(term);
+      if(!buckets.has(part)) {
+        const hash=manifest.parts[part], key=part+':'+hash;
+        if(!textParts.has(key)) {
+          if(textParts.size>=24) textParts.delete(textParts.keys().next().value);
+          textParts.set(key,get('/assets/fast/text/'+part.toString(16).padStart(2,'0')+'.json?v='+hash,
+            window.crypto?.subtle?'force-cache':'default').then(async bytes=>{
+              const actual=await digestHex(bytes);
+              if(actual && actual!==hash) throw Error('Full-text shard changed');
+              const item=parse(bytes);
+              if(!item||Array.isArray(item)||typeof item!=='object') throw Error('Invalid full-text shard');
+              return item;
+            }).catch(error=>{textParts.delete(key);throw error;}));
+        }
+        buckets.set(part,textParts.get(key));
+      }
+    }
+    const result=new Map();
+    await Promise.all(variants.map(async term=>{
+      const item=await buckets.get(textBucket(term));
+      const ids=Object.hasOwn(item,term)?item[term]:[];
+      if(!Array.isArray(ids)||ids.some((n,i)=>!Number.isInteger(n)||n<0||n>=manifest.count||i>0&&n<=ids[i-1]))
+        throw Error('Invalid full-text postings');
+      result.set(term,new Set(ids.map(n=>data.facts[n].id)));
+    }));
+    return result;
+  }
+  function smartRank(data, query, filters = {}, bodyMatches = new Map()) {
     const read = new Set(filters.read || []), saved = new Set(filters.saved || []);
     const eligible = smartRows(data).filter(({row}) => {
       const collection = row.kind==='collection', topics = row.topics || [];
@@ -567,8 +629,7 @@
       return true;
     });
     const raw = wordsOf(String(query).slice(0,120));
-    const meaningful = raw.filter(w=>!stopWords.has(w));
-    const terms = [...new Set((meaningful.length?meaningful:raw).map(singular))].slice(0,12);
+    const terms = queryTerms(query);
     const phrase = raw.filter(w=>w!=='xfunfacts').map(singular).join(' ');
     if (!terms.length) return {rows:eligible.map(x=>x.row), corrected:false};
     const rank = alternatives => {
@@ -582,6 +643,8 @@
           else if(item.content.has(term)) score+=5;
           else if(variants.some(v=>item.content.has(v))) score+=3;
           else if(term.length>=3 && [...item.titleSet].some(w=>w.startsWith(term))) score+=7;
+          else if(bodyMatches.get(term)?.has(item.row.id)) score+=2;
+          else if(variants.some(v=>bodyMatches.get(v)?.has(item.row.id))) score+=1;
           else {match=false;break;}
         }
         if(!match) continue;
@@ -615,20 +678,30 @@
   }
 
   function smartSearchSession(query, filters={}) {
-    let data, result, shown=0, pending, full=false;
+    let data, result, shown=0, pending, full=false, partial=false;
     const cache=new Map();
     const hasFilter=filters.topic||filters.kids||filters.kind && filters.kind!=='all'||filters.status && filters.status!=='all';
+    async function rank(source) {
+      let matching=new Map();
+      if(filters.fulltext===true && filters.kind!=='collections' && queryTerms(query).length) {
+        try {matching=await fulltextMatches(source,query);partial=false;}
+        catch {partial=true;}
+      }
+      return smartRank(source,query,filters,matching);
+    }
     async function initialize(forceFull=false) {
       if (!query.trim() && !hasFilter) {data={topics:{},facts:[]};result={rows:[],corrected:false};full=true;return;}
       if(!forceFull && fast && !loading) {
         try {
+          if(filters.fulltext===true && filters.kind!=='collections' && queryTerms(query).length)
+            loadTextManifest().catch(()=>{});
           const [descriptive, identities]=await Promise.all([index('smart-search'),index('ids')]);
           if (descriptive.facts.some(f=>!byId(identities).has(f.id)) ||
               descriptive.collections.some(c=>!byId(identities).has(c.coverId))) throw new Error('Search identity changed');
-          data=identities; result=smartRank(descriptive,query,filters);return;
+          data=identities; result=await rank(descriptive);return;
         } catch { refresh=true; }
       }
-      data=await load();full=true;cache.clear();result=smartRank(data,query,filters);
+      data=await load();full=true;cache.clear();result=await rank(data);
     }
     async function resolveRows(rows) {
       return Promise.all(rows.map(async row=>{
@@ -650,7 +723,7 @@
           reset=shown>0;rows=await resolveRows(result.rows.slice(reset?0:shown,end));
         }
         shown=Math.min(end,result.rows.length);
-        return {topics:data.topics,rows,total:result.rows.length,corrected:result.corrected,reset,hasMore:shown<result.rows.length};
+        return {topics:data.topics,rows,total:result.rows.length,corrected:result.corrected,partial,reset,hasMore:shown<result.rows.length};
       })().finally(()=>{pending=null;});
       return pending;
     }};
