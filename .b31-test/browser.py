@@ -7,6 +7,7 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait,Select
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.chrome.options import Options
+from selenium.common.exceptions import ElementClickInterceptedException,StaleElementReferenceException
 class Quiet(SimpleHTTPRequestHandler):
     def log_message(self,format,*args): pass
 server=ThreadingHTTPServer(('127.0.0.1',0),Quiet)
@@ -24,10 +25,20 @@ def go(p):
     driver.get(url+p)
 def shown(css):
     return wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR,css)))
+def target(locator):
+    e=wait.until(EC.element_to_be_clickable(locator))
+    driver.execute_script("arguments[0].scrollIntoView({block:'center',behavior:'instant'})",e)
+    time.sleep(.3)
+    return e
 def click(css):
-    wait.until(EC.element_to_be_clickable((By.CSS_SELECTOR,css))).click()
+    for attempt in range(4):
+        try:
+            target((By.CSS_SELECTOR,css)).click();return
+        except (ElementClickInterceptedException,StaleElementReferenceException):
+            if attempt==3:raise
+            time.sleep(.4)
 def textbtn(text):
-    return wait.until(EC.element_to_be_clickable((By.XPATH,'//button[normalize-space(.)='+json.dumps(text)+']')))
+    return target((By.XPATH,'//button[normalize-space(.)='+json.dumps(text)+']'))
 def state():
     return driver.execute_script("return JSON.parse(localStorage.getItem('xff.learning.v1')||'{}')")
 def viewport(width):
